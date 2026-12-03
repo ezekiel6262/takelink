@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+node_modules/
+.vercel/
+work/
+outputs/
+
+.vercel

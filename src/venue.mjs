@@ -1,0 +1,17 @@
+const base = 'https://api.jup.ag/prediction/v1';
+
+export function createVenue({ key = process.env.JUPITER_API_KEY, fetcher = fetch } = {}) {
+  return async function venue(path) {
+    const response = await fetcher(base + path, {
+      headers: key ? { 'x-api-key': key } : {},
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    }).catch((cause) => {
+      throw Object.assign(new Error('TakeLink could not reach Jupiter. Try again when the venue connection is available.', { cause }), { status: 502 });
+    });
+    if (!response.ok) {
+      throw Object.assign(new Error('Jupiter inventory or market data is unavailable.'), { status: 502 });
+    }
+    return response.json();
+  };
+}

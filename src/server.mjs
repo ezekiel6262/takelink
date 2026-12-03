@@ -1,0 +1,236 @@
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { matchMarkets } from './matching.mjs';
+import { createVenue } from './venue.mjs';
+import { parseTake } from './parse-take.mjs';
+
+const fields = ['entity', 'event', 'windowStart', 'cutoff', 'threshold',
+  'comparator', 'unit', 'measurementSource', 'winningCondition', 'resolutionSource', 'jurisdiction'];
+
+const frontend = new Map([
+  ['/', ['index.html', 'text/html']],
+  ['/pencils.css', ['pencils.css', 'text/css']],
+  ['/takelink.css', ['takelink.css', 'text/css']],
+  ['/frontend.mjs', ['frontend.mjs', 'text/javascript']],
+]);
+
+function problem(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+function string(value, name, max = 200) {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) {
+    throw problem(400, `Provide a valid ${name}.`);
+  }
+  return value.trim();
+}
+
+function proposition(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw problem(400, 'Provide a structured claim.');
+  const normalized = {};
+  for (const field of fields) {
+    if (Object.hasOwn(value, field)) {
+      normalized[field] = value[field] === null ? null : string(value[field], field, 500);
+    }
+  }
+  string(normalized.entity, 'entity');
+  string(normalized.event, 'event');
+  return normalized;
+}
+
+async function body(request) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > 32_768) throw problem(413, 'Request body is too large.');
+    chunks.push(chunk);
+  }
+  try {
+    const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error();
+    return data;
+  } catch {
+    throw problem(400, 'Expected a JSON object.');
+  }
+}
+
+export function createApp({ venue = createVenue(), database = ':memory:', verifiedRules = new Map(), readOnly = false } = {}) {
+  const db = new DatabaseSync(database);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS saved (
+      session_id TEXT, market_id TEXT, PRIMARY KEY (session_id, market_id)
+    );
+    CREATE TABLE IF NOT EXISTS requests (
+      id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE, question TEXT, terms TEXT
+    );
+    CREATE TABLE IF NOT EXISTS interests (
+      request_id TEXT, session_id TEXT, opted_in INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (request_id, session_id)
+    );
+    CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner TEXT, data TEXT);
+  `);
+  const get = (sql, ...args) => db.prepare(sql).get(...args);
+  const all = (sql, ...args) => db.prepare(sql).all(...args);
+  const run = (sql, ...args) => db.prepare(sql).run(...args);
+
+  function session(req) {
+    const token = req.headers.authorization?.match(/^Bearer ([a-f0-9-]{36})$/)?.[1];
+    if (!token || !get('SELECT id FROM sessions WHERE id = ?', token)) throw problem(401, 'A session is required.');
+    return token;
+  }
+
+  async function search(query) {
+    const result = await venue('/events/search?' + new URLSearchParams({ query }));
+    const events = result.data ?? result;
+    if (!Array.isArray(events)) throw problem(502, 'Unexpected Jupiter search response.');
+    return events;
+  }
+
+  async function analyze(claim) {
+    const events = await search(claim.entity);
+    const markets = events.flatMap((event) => event.markets ?? [])
+      .filter((market) => typeof market.marketId === 'string')
+      .map((market) => {
+        const reviewed = verifiedRules.get(market.marketId);
+        const rules = [market.rulesPrimary, market.rulesSecondary].filter(Boolean).join('\n\n') || market.metadata?.rules;
+        const rulesVerified = Boolean(reviewed?.rules && reviewed.rules === rules);
+        return {
+          id: market.marketId, title: market.title, status: market.status,
+          closesAt: typeof market.closeTime === 'number'
+            ? new Date(market.closeTime * 1000).toJSON() : market.closeTime,
+          proposition: rulesVerified ? reviewed.proposition : {},
+          rulesVerified,
+          pricing: market.pricing,
+        };
+      });
+    return {
+      ...matchMarkets(claim, markets, { complete: false, venues: ['jupiter'], searchedAt: new Date().toISOString() }),
+      unverifiedCandidates: markets.filter((market) => !market.rulesVerified),
+    };
+  }
+
+  const app = createServer(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    const send = (status, data) => { res.statusCode = status; res.end(JSON.stringify(data)); };
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      const asset = req.method === 'GET' && frontend.get(url.pathname);
+      if (asset) {
+        res.setHeader('Content-Type', asset[1] + '; charset=utf-8');
+        return res.end(readFileSync(new URL('../public/' + asset[0], import.meta.url)));
+      }
+      const parts = url.pathname.split('/').filter(Boolean);
+      if (parts[0] !== 'api') return send(404, { error: 'Route not found.' });
+      const route = req.method + ' ' + url.pathname;
+      if (route === 'GET /api/health') return send(200, { status: 'ok', execution: 'disabled', readOnly });
+      if (readOnly && (['sessions', 'watchlist', 'requests', 'shares', 'internal'].includes(parts[1]))) {
+        return send(503, { error: 'Saved data is unavailable in this preview.' });
+      }
+      if (route === 'POST /api/sessions') {
+        const token = randomUUID();
+        run('INSERT INTO sessions VALUES (?)', token);
+        return send(201, { token });
+      }
+      if (route === 'GET /api/markets') {
+        const query = url.searchParams.get('query');
+        return send(200, query ? await search(string(query, 'query')) : await venue('/events?filter=trending&includeMarkets=true&start=0&end=20'));
+      }
+      if (route === 'POST /api/takes/analyze') {
+        const input = await body(req);
+        if (input.claim !== undefined) return send(200, await analyze(proposition(input.claim)));
+        const value = string(input.input, 'take or excerpt', 8000);
+        const parsed = parseTake(value);
+        if (!parsed.claim) {
+          return send(200, { outcome: 'needs_clarification', ...parsed,
+            message: 'Review the proposition and supply the entity, event, and any known contract terms.' });
+        }
+        return send(200, { ...await analyze(parsed.claim), ...parsed });
+      }
+      if (parts[1] === 'markets' && parts.length === 3 && req.method === 'GET') {
+        return send(200, await venue('/markets/' + encodeURIComponent(parts[2])));
+      }
+      if (parts[1] === 'markets' && parts.length === 4 && parts[3] === 'orderbook' && req.method === 'GET') {
+        return send(200, await venue('/orderbook/' + encodeURIComponent(parts[2])));
+      }
+      if (route === 'GET /api/watchlist') {
+        return send(200, all('SELECT market_id AS marketId FROM saved WHERE session_id = ?', session(req)));
+      }
+      if (parts[1] === 'watchlist' && parts.length === 3 && ['PUT', 'DELETE'].includes(req.method)) {
+        const id = session(req);
+        const market = string(parts[2], 'market ID');
+        if (req.method === 'PUT') run('INSERT OR IGNORE INTO saved VALUES (?, ?)', id, market);
+        else run('DELETE FROM saved WHERE session_id = ? AND market_id = ?', id, market);
+        return send(200, { saved: req.method === 'PUT' });
+      }
+      if (route === 'GET /api/portfolio') {
+        const owner = url.searchParams.get('owner') ?? '';
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(owner)) throw problem(400, 'Provide a Solana wallet address.');
+        return send(200, await venue('/positions?' + new URLSearchParams({ ownerPubkey: owner })));
+      }
+      if (route === 'POST /api/requests') {
+        const owner = session(req);
+        const input = await body(req);
+        const claim = proposition(input.claim);
+        for (const field of ['cutoff', 'winningCondition', 'resolutionSource']) string(claim[field], field, 500);
+        if (!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(claim.cutoff)
+          || !Number.isFinite(Date.parse(claim.cutoff))) throw problem(400, 'Use a cutoff with an explicit time zone.');
+        claim.cutoff = new Date(claim.cutoff).toISOString();
+        const analysis = await analyze(claim);
+        if (analysis.direct.length) return send(409, { error: 'A verified live match exists.', direct: analysis.direct });
+        const question = string(input.question, 'binary question', 500);
+        // Incomplete terms get a distinct request pending review.
+        const fingerprint = fields.every((field) => Object.hasOwn(claim, field)) ? JSON.stringify(claim) : randomUUID();
+        const { id } = get(`INSERT INTO requests VALUES (?, ?, ?, ?)
+          ON CONFLICT(fingerprint) DO UPDATE SET fingerprint = excluded.fingerprint RETURNING id`,
+          randomUUID(), fingerprint, question, JSON.stringify(claim));
+        run(`INSERT INTO interests VALUES (?, ?, ?)
+          ON CONFLICT(request_id, session_id) DO UPDATE SET opted_in = excluded.opted_in`,
+          id, owner, Number(input.notify === true));
+        return send(200, { id, status: 'requested', optInRecorded: input.notify === true, coverage: analysis.coverage });
+      }
+      if (route === 'GET /api/internal/request-counts') {
+        const secret = process.env.TAKELINK_OPERATOR_TOKEN;
+        if (!secret || req.headers.authorization !== 'Bearer ' + secret) throw problem(401, 'Operator access is required.');
+        return send(200, all(`SELECT requests.id, COUNT(*) AS sessions, SUM(interests.opted_in) AS notificationOptIns
+          FROM requests JOIN interests ON interests.request_id = requests.id
+          GROUP BY requests.id`));
+      }
+      if (route === 'POST /api/shares') {
+        const owner = session(req);
+        const input = await body(req);
+        const data = { summary: string(input.publicSummary, 'approved public summary', 500) };
+        const id = randomUUID();
+        run('INSERT INTO shares VALUES (?, ?, ?)', id, owner, JSON.stringify(data));
+        return send(201, { id, path: '/api/shares/' + id });
+      }
+      if (parts[1] === 'shares' && parts.length === 3) {
+        if (req.method === 'GET') {
+          const row = get('SELECT data FROM shares WHERE id = ?', parts[2]);
+          if (row) return send(200, JSON.parse(row.data));
+        }
+        if (req.method === 'DELETE') {
+          run('DELETE FROM shares WHERE id = ? AND owner = ?', parts[2], session(req));
+          return send(200, { revoked: true });
+        }
+      }
+      return send(404, { error: 'Route not found.' });
+    } catch (error) {
+      return send(error.status ?? 500, { error: error.status ? error.message : 'Request could not be completed.' });
+    }
+  });
+  app.on('close', () => db.close());
+  return app;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const rulesFile = process.env.TAKELINK_REVIEWED_RULES;
+  const verifiedRules = rulesFile ? new Map(Object.entries(JSON.parse(readFileSync(rulesFile, 'utf8')))) : new Map();
+  createApp({ database: process.env.TAKELINK_DB ?? 'takelink.sqlite', verifiedRules })
+    .listen(Number(process.env.PORT ?? 3000), '127.0.0.1', () => console.log('TakeLink API ready.'));
+}

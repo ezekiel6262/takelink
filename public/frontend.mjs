@@ -1,0 +1,228 @@
+const view = document.querySelector('#view');
+let session = localStorage.getItem('takelink-session');
+let revision = 0;
+
+async function api(path, method = 'GET', input) {
+  const response = await fetch('/api' + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: 'Bearer ' + session } : {}) },
+    body: JSON.stringify(input),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+function node(tag, value, parent, className) {
+  const el = document.createElement(tag);
+  if (value) el.textContent = value;
+  if (className) el.className = className;
+  parent.append(el);
+  return el;
+}
+
+async function save(id) {
+  if (!session) {
+    session = (await api('/sessions', 'POST')).token;
+    localStorage.setItem('takelink-session', session);
+  }
+  await api('/watchlist/' + encodeURIComponent(id), 'PUT');
+}
+
+function marketLink(item, parent) {
+  const id = item.marketId ?? item.id;
+  const link = node('a', item.title ?? id, node('p', '', parent), 'market-tile');
+  link.href = '#market/' + encodeURIComponent(id);
+  const yes = item.pricing?.buyYesPriceUsd;
+  if (yes != null && Number.isFinite(Number(yes))) node('small', 'YES · $' + (Number(yes) / 1e6).toFixed(2), link);
+}
+
+function form(label, buttonText, parent, action) {
+  const box = node('form', '', parent, 'work-panel field');
+  const caption = node('label', label, box);
+  const input = node('input', '', caption);
+  input.required = true;
+  const button = node('button', buttonText, box, 'btn dark');
+  const result = node('div', '', box, 'work-result');
+  result.setAttribute('aria-live', 'polite');
+  box.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submitted = input.value;
+    button.disabled = true;
+    result.textContent = 'Loading…';
+    try { await action(submitted, result); }
+    catch (error) { result.textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+  return input;
+}
+
+async function render() {
+  const current = ++revision;
+  const page = location.hash.slice(1) || 'home';
+  document.querySelector('#landing').hidden = page !== 'home';
+  document.querySelector('#appshell').hidden = page === 'home';
+  document.querySelector('#mobile-nav').hidden = page === 'home';
+  document.querySelectorAll('.snav a, .nav a').forEach((link) => {
+    link.classList.toggle('on', link.hash === '#' + page);
+  });
+  view.replaceChildren();
+  if (page === 'home') return;
+  const intro = node('div', '', view, 'intro');
+  const title = page === 'discover' ? 'Find the market behind your take.' :
+    page === 'watchlist' ? 'Watchlist' : page === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' : 'Market';
+  node('h1', title, intro);
+  const panel = node('section', '', view, 'work-panel');
+  try {
+    if (page === 'docs') {
+      const sections = [
+        ['Find a market', 'Enter a take such as “BTC will touch $150k by 2027-12-31.” Compare any candidates against the event, threshold, cutoff, and resolution source. Dates without a time zone require clarification.'],
+        ['Understand the result', 'Direct matches require reviewed terms that still agree with the venue’s rules. Related results expose differences. Unverified candidates are search results awaiting rule review. Incomplete coverage means the search cannot establish absence.'],
+        ['Watchlist and portfolio', 'Save a market from its detail page to revisit it in this browser. Portfolio reads venue positions by public Solana address. Trading, wallet signatures, and claims are disabled in this build.'],
+        ['Market requests and privacy', 'The API can record normalized market requests and notification preferences. A request does not commit capital or guarantee a listing. Public summaries require a separate publishing call.'],
+        ['Developer API', 'Use GET /api/health for readiness, GET /api/markets for inventory, POST /api/takes/analyze with an input string or claim object, and GET /api/portfolio?owner=ADDRESS for position lookup. Create a session with POST /api/sessions and use its bearer token for watchlist, request, and share actions.'],
+      ];
+      for (const [heading, copy] of sections) {
+        const section = node('section', '', panel, 'work-panel');
+        node('h2', heading, section);
+        node('p', copy, section);
+      }
+    } else if (page === 'discover') {
+      node('p', 'Find a live question and compare its rules with your view.', intro);
+      const workbench = node('div', '', intro, 'take-workbench');
+      const takeInput = form('Your take', 'Find a match', workbench, async (input, result) => {
+        const data = await api('/takes/analyze', 'POST', { input });
+        result.textContent = {
+          direct: 'Direct match', related_only: 'Related markets',
+          no_direct_match: 'No direct match in searched venues',
+          search_incomplete: 'Search coverage incomplete',
+          needs_clarification: data.message,
+        }[data.outcome] ?? data.outcome;
+        for (const candidate of [...(data.direct ?? []), ...(data.related ?? [])]) {
+          marketLink(candidate.market, result);
+          if (!candidate.differences.length) continue;
+          const details = node('details', '', result);
+          details.open = true;
+          node('summary', 'Compare market rules', details);
+          const terms = node('dl', '', details);
+          for (const { field, expected, actual, reason } of candidate.differences) {
+            node('dt', field.replace(/([A-Z])/g, ' $1'), terms);
+            node('dd', reason === 'unverified' ? 'This term could not be verified.'
+              : `Your take: ${expected ?? 'not applicable'} · Market: ${actual ?? 'not applicable'}`, terms);
+          }
+        }
+        if (data.missing?.length) {
+          const refine = node('button', 'Refine your take', result, 'btn ghost sm');
+          refine.type = 'button';
+          refine.onclick = () => takeInput.focus();
+        }
+        if (data.unverifiedCandidates?.length) {
+          node('h2', 'Unverified candidates', result);
+          data.unverifiedCandidates.forEach((item) => marketLink(item, result));
+        }
+      });
+      takeInput.placeholder = 'BTC will touch $150k by 2027-12-31';
+      const examples = node('div', '', workbench, 'example-takes');
+      for (const example of ['BTC will touch $150k', 'ETH will close above $5k', 'SOL will close below $100']) {
+        const button = node('button', example, examples);
+        button.onclick = () => { takeInput.value = example; takeInput.focus(); };
+      }
+      node('h2', 'Trending markets', panel);
+      const response = await api('/markets');
+      if (current !== revision) return;
+      for (const event of response.data ?? response) {
+        (event.markets ?? []).forEach((item) => marketLink(item, panel));
+      }
+    } else if (page === 'watchlist') {
+      const items = session ? await api('/watchlist') : [];
+      if (current !== revision) return;
+      if (!items.length) node('p', 'No saved markets yet.', panel);
+      items.forEach((item) => marketLink(item, panel));
+    } else if (page === 'portfolio') {
+      form('Public Solana wallet address', 'Load positions', intro, async (owner, result) => {
+        const response = await api('/portfolio?' + new URLSearchParams({ owner }));
+        result.replaceChildren();
+        const positions = response.data ?? response.positions ?? response;
+        if (!Array.isArray(positions)) throw new Error('Position data is unavailable.');
+        if (!positions.length) node('p', 'No positions found.', result);
+        for (const position of positions) {
+          if (position.marketId) marketLink(position, result);
+          node('p', [position.isYes === true ? 'YES' : position.isYes === false ? 'NO' : null,
+            position.contractsDecimal].filter(Boolean).join(' · '), result);
+        }
+      });
+    } else if (page.startsWith('market/')) {
+      const id = decodeURIComponent(page.slice(7));
+      const response = await api('/markets/' + encodeURIComponent(id));
+      if (current !== revision) return;
+      const market = response.data ?? response;
+      intro.querySelector('h1').textContent = market.title ?? id;
+      node('p', market.status, panel);
+      if (market.closeTime) {
+        const close = new Date(typeof market.closeTime === 'number' ? market.closeTime * 1000 : market.closeTime);
+        if (Number.isFinite(close.getTime())) node('p', 'Trading cutoff · ' + close.toISOString().replace('T', ' ').slice(0, 16) + ' UTC', panel);
+      }
+      node('h2', 'Resolution rules', panel);
+      node('p', market.rulesPrimary ?? market.metadata?.rules ?? market.rules ?? 'Resolution rules unavailable.', panel);
+      if (market.rulesSecondary) node('p', market.rulesSecondary, panel);
+      const button = node('button', 'Save market', panel, 'btn dark');
+      const status = node('p', '', panel);
+      button.onclick = async () => {
+        button.disabled = true;
+        try { await save(id); status.textContent = 'Saved to Watchlist.'; }
+        catch (error) { status.textContent = error.message; }
+        finally { button.disabled = false; }
+      };
+      const review = node('section', '', view, 'work-panel');
+      node('h2', 'Review a side', review);
+      node('p', 'Check the latest indicative price. Wallet execution is unavailable.', review);
+      const preview = node('p', '', review);
+      preview.setAttribute('aria-live', 'polite');
+      for (const side of ['Yes', 'No']) {
+        const choice = node('button', side.toUpperCase(), review, 'btn ghost');
+        choice.onclick = async () => {
+          for (const control of review.querySelectorAll('button')) control.disabled = true;
+          preview.textContent = 'Refreshing price…';
+          try {
+            const updated = await api('/markets/' + encodeURIComponent(id));
+            const snapshot = updated.data ?? updated;
+            const price = snapshot.pricing?.['buy' + side + 'PriceUsd'];
+            preview.textContent = snapshot.status !== 'open' ? 'This market is closed to new orders.'
+              : price == null ? 'Price unavailable.'
+              : side.toUpperCase() + ' · $' + (Number(price) / 1e6).toFixed(3) + ' per share · indicative, before fees';
+          } catch (error) { preview.textContent = error.message; }
+          finally { for (const control of review.querySelectorAll('button')) control.disabled = false; }
+        };
+      }
+    }
+  } catch (error) {
+    if (current === revision) node('p', error.message, panel);
+  }
+}
+
+const curtain = document.querySelector('#curtain');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let routeTimers = [];
+addEventListener('hashchange', () => {
+  routeTimers.forEach(clearTimeout);
+  if (reducedMotion.matches) {
+    window.scrollTo(0, 0);
+    return render();
+  }
+  curtain.className = '';
+  void curtain.offsetWidth;
+  curtain.className = 'in';
+  routeTimers = [
+    setTimeout(() => {
+      window.scrollTo(0, 0);
+      render();
+      curtain.className = 'out';
+    }, 500),
+    setTimeout(() => { curtain.className = ''; }, 1100),
+  ];
+});
+document.querySelector('#how-link').addEventListener('click', (event) => {
+  event.preventDefault();
+  document.querySelector('#how-it-works').scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+});
+render();

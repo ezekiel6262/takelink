@@ -1,0 +1,45 @@
+.linkmark { display:inline-block; position:relative; width:29px; height:29px; flex:none; transform:rotate(-35deg) }
+.linkmark::before,.linkmark::after { content:""; position:absolute; top:7px; width:17px; height:12px; border:3px solid var(--yes); border-radius:12px }
+.linkmark::before { left:0 }
+.linkmark::after { right:0; border-color:var(--no) }
+.take-diagram { position:absolute; right:7vw; bottom:9vh; display:flex; align-items:center; gap:0 }
+.take-diagram span { border:1px solid var(--line); padding:15px; border-radius:12px; background:var(--bg); color:var(--yes-ink) }
+.take-diagram i { width:28px; border-top:2px solid var(--yes) }
+.work-panel { padding:18px; border-bottom:1px solid var(--line) }
+.work-panel h2 { font-family:var(--serif); font-size:30px; font-weight:400; margin:0 0 10px }
+.work-panel pre { white-space:pre-wrap; overflow-wrap:anywhere }
+.work-panel a { color:var(--ink) }
+.work-panel button { margin-right:8px }
+.work-result { margin-top:14px }
+.rail p { color:var(--muted) }
+#mobile-nav .nav-in { grid-template-columns:repeat(4,1fr) }
+.home-section { max-width:1200px; margin:auto; padding:clamp(35px,8vw,105px) clamp(20px,5vw,72px); border-top:1px solid var(--line) }
+.home-section h2 { font:400 clamp(42px,6vw,86px)/.95 var(--serif); margin:0 0 26px }
+.home-section h3 { font:400 32px/1 var(--serif); margin:10px 0 }
+.home-section p { color:var(--muted); line-height:1.55 }
+.home-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:14px }
+.home-grid article { border:1px solid var(--line); background:var(--soft); border-radius:16px; padding:22px }
+.comparison { margin-top:26px }
+.comparison article:first-child { background:var(--yes-soft) }
+.comparison article:last-child { background:var(--no-soft) }
+.home-footer { display:flex; align-items:center; flex-wrap:wrap; gap:24px }
+.home-footer a { color:var(--ink) }
+.hero .txt { animation:take-enter .65s both }
+.take-diagram { animation:take-enter .8s .2s both }
+@keyframes take-enter { from { opacity:0; transform:translateY(20px) } to { opacity:1; transform:none } }
+.transition-line { position:absolute; top:59%; width:min(48vw,420px); height:2px; background:white; transform:scaleX(0); transform-origin:left }
+#curtain.in .transition-line { animation:link-draw .45s .08s both }
+#curtain.out .transition-line { transform:none }
+@keyframes link-draw { to { transform:none } }
+#curtain .linkmark::before,#curtain .linkmark::after { border-color:white }
+.take-workbench { margin-top:26px; padding:18px; border:1px solid var(--line); border-radius:20px; background:var(--soft) }
+.take-workbench .work-panel { padding:0; border:0; margin:0 }
+.take-workbench input { margin:8px 0 12px; color:var(--ink) }
+.example-takes { display:flex; flex-wrap:wrap; gap:7px; margin-top:14px }
+.example-takes button { font:inherit; font-size:12px; border:1px solid var(--line); background:var(--bg); color:var(--ink); padding:8px 11px; border-radius:20px; cursor:pointer }
+.market-tile { display:block; padding:13px 14px; border:1px solid var(--line); border-radius:13px; color:var(--ink); text-decoration:none }
+.market-tile:hover { background:var(--yes-soft) }
+.market-tile small { display:block; margin-top:4px; color:var(--muted) }
+@media(prefers-reduced-motion:reduce){ .hero .txt,.take-diagram,#curtain { animation:none } }
+[hidden] { display:none!important }
+@media(max-width:640px){ .take-diagram { position:static; margin:24px; font-size:12px } .lsec.hero { flex-direction:column; justify-content:center } }
