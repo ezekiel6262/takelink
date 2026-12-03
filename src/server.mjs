@@ -58,9 +58,9 @@ async function body(request) {
   }
 }
 
-export function createApp({ venue = createVenue(), database = ':memory:', verifiedRules = new Map(), readOnly = false } = {}) {
-  const db = new DatabaseSync(database);
-  db.exec(`
+export function createApp({ venue = createVenue(), database = ':memory:', verifiedRules = new Map(), readOnly = false, sql } = {}) {
+  const db = sql ? null : new DatabaseSync(database);
+  const schema = `
     CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS saved (
       session_id TEXT, market_id TEXT, PRIMARY KEY (session_id, market_id)
@@ -73,14 +73,23 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       PRIMARY KEY (request_id, session_id)
     );
     CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner TEXT, data TEXT);
-  `);
-  const get = (sql, ...args) => db.prepare(sql).get(...args);
-  const all = (sql, ...args) => db.prepare(sql).all(...args);
-  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  `;
+  db?.exec(schema);
+  let ready;
+  async function query(statement, args) {
+    ready ??= sql.transaction(schema.split(';').map((part) => part.trim()).filter(Boolean)
+      .map((part) => sql.query(part))).catch((error) => { ready = undefined; throw error; });
+    await ready;
+    let index = 0;
+    return sql.query(statement.replace(/\?/g, () => '$' + ++index), args);
+  }
+  const get = async (statement, ...args) => sql ? (await query(statement, args))[0] : db.prepare(statement).get(...args);
+  const all = (statement, ...args) => sql ? query(statement, args) : db.prepare(statement).all(...args);
+  const run = (statement, ...args) => sql ? query(statement, args) : db.prepare(statement).run(...args);
 
-  function session(req) {
+  async function session(req) {
     const token = req.headers.authorization?.match(/^Bearer ([a-f0-9-]{36})$/)?.[1];
-    if (!token || !get('SELECT id FROM sessions WHERE id = ?', token)) throw problem(401, 'A session is required.');
+    if (!token || !await get('SELECT id FROM sessions WHERE id = ?', token)) throw problem(401, 'A session is required.');
     return token;
   }
 
@@ -134,7 +143,7 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       }
       if (route === 'POST /api/sessions') {
         const token = randomUUID();
-        run('INSERT INTO sessions VALUES (?)', token);
+        await run('INSERT INTO sessions VALUES (?)', token);
         return send(201, { token });
       }
       if (route === 'GET /api/markets') {
@@ -159,13 +168,13 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         return send(200, await venue('/orderbook/' + encodeURIComponent(parts[2])));
       }
       if (route === 'GET /api/watchlist') {
-        return send(200, all('SELECT market_id AS marketId FROM saved WHERE session_id = ?', session(req)));
+        return send(200, await all('SELECT market_id AS "marketId" FROM saved WHERE session_id = ?', await session(req)));
       }
       if (parts[1] === 'watchlist' && parts.length === 3 && ['PUT', 'DELETE'].includes(req.method)) {
-        const id = session(req);
+        const id = await session(req);
         const market = string(parts[2], 'market ID');
-        if (req.method === 'PUT') run('INSERT OR IGNORE INTO saved VALUES (?, ?)', id, market);
-        else run('DELETE FROM saved WHERE session_id = ? AND market_id = ?', id, market);
+        if (req.method === 'PUT') await run('INSERT INTO saved VALUES (?, ?) ON CONFLICT DO NOTHING', id, market);
+        else await run('DELETE FROM saved WHERE session_id = ? AND market_id = ?', id, market);
         return send(200, { saved: req.method === 'PUT' });
       }
       if (route === 'GET /api/portfolio') {
@@ -174,7 +183,7 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         return send(200, await venue('/positions?' + new URLSearchParams({ ownerPubkey: owner })));
       }
       if (route === 'POST /api/requests') {
-        const owner = session(req);
+        const owner = await session(req);
         const input = await body(req);
         const claim = proposition(input.claim);
         for (const field of ['cutoff', 'winningCondition', 'resolutionSource']) string(claim[field], field, 500);
@@ -186,10 +195,10 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         const question = string(input.question, 'binary question', 500);
         // Incomplete terms get a distinct request pending review.
         const fingerprint = fields.every((field) => Object.hasOwn(claim, field)) ? JSON.stringify(claim) : randomUUID();
-        const { id } = get(`INSERT INTO requests VALUES (?, ?, ?, ?)
+        const { id } = await get(`INSERT INTO requests VALUES (?, ?, ?, ?)
           ON CONFLICT(fingerprint) DO UPDATE SET fingerprint = excluded.fingerprint RETURNING id`,
           randomUUID(), fingerprint, question, JSON.stringify(claim));
-        run(`INSERT INTO interests VALUES (?, ?, ?)
+        await run(`INSERT INTO interests VALUES (?, ?, ?)
           ON CONFLICT(request_id, session_id) DO UPDATE SET opted_in = excluded.opted_in`,
           id, owner, Number(input.notify === true));
         return send(200, { id, status: 'requested', optInRecorded: input.notify === true, coverage: analysis.coverage });
@@ -197,25 +206,25 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       if (route === 'GET /api/internal/request-counts') {
         const secret = process.env.TAKELINK_OPERATOR_TOKEN;
         if (!secret || req.headers.authorization !== 'Bearer ' + secret) throw problem(401, 'Operator access is required.');
-        return send(200, all(`SELECT requests.id, COUNT(*) AS sessions, SUM(interests.opted_in) AS notificationOptIns
+        return send(200, await all(`SELECT requests.id, COUNT(*) AS sessions, SUM(interests.opted_in) AS "notificationOptIns"
           FROM requests JOIN interests ON interests.request_id = requests.id
           GROUP BY requests.id`));
       }
       if (route === 'POST /api/shares') {
-        const owner = session(req);
+        const owner = await session(req);
         const input = await body(req);
         const data = { summary: string(input.publicSummary, 'approved public summary', 500) };
         const id = randomUUID();
-        run('INSERT INTO shares VALUES (?, ?, ?)', id, owner, JSON.stringify(data));
+        await run('INSERT INTO shares VALUES (?, ?, ?)', id, owner, JSON.stringify(data));
         return send(201, { id, path: '/api/shares/' + id });
       }
       if (parts[1] === 'shares' && parts.length === 3) {
         if (req.method === 'GET') {
-          const row = get('SELECT data FROM shares WHERE id = ?', parts[2]);
+          const row = await get('SELECT data FROM shares WHERE id = ?', parts[2]);
           if (row) return send(200, JSON.parse(row.data));
         }
         if (req.method === 'DELETE') {
-          run('DELETE FROM shares WHERE id = ? AND owner = ?', parts[2], session(req));
+          await run('DELETE FROM shares WHERE id = ? AND owner = ?', parts[2], await session(req));
           return send(200, { revoked: true });
         }
       }
@@ -224,7 +233,7 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       return send(error.status ?? 500, { error: error.status ? error.message : 'Request could not be completed.' });
     }
   });
-  app.on('close', () => db.close());
+  app.on('close', () => db?.close());
   return app;
 }
 
