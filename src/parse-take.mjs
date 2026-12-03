@@ -6,6 +6,8 @@ const assets = new Map([
 
 // Deliberately narrow grammar. Anything outside it goes through claim review.
 export function parseTake(text) {
+  const reviewed = parseReviewedTake(text);
+  if (reviewed) return reviewed;
   const match = text.match(/^(?:i think\s+)?(bitcoin|btc|ethereum|eth|solana|sol)\s+(?:will\s+)?(touch|reach|close above|close below)\s+\$([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)([km])?(?:\s+(by|before)\s+(\d{4}-\d{2}-\d{2}))?[.!?]?$/i);
   if (!match) return { claim: null, missing: ['entity', 'event'] };
   const [, asset, verb, rawAmount, suffix, boundary, date] = match;
@@ -27,3 +29,5 @@ export function parseTake(text) {
   const dateHint = date ? { boundary: boundary.toLowerCase(), date } : null;
   return { claim, dateHint, missing: ['cutoff', 'measurementSource', 'winningCondition', 'resolutionSource'] };
 }
+import { parseReviewedTake } from './reviewed-markets.mjs';
+

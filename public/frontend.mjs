@@ -95,7 +95,7 @@ async function render() {
         result.textContent = {
           direct: 'Direct match', related_only: 'Related markets',
           no_direct_match: 'No direct match in searched venues',
-          search_incomplete: 'Search coverage incomplete',
+          search_incomplete: data.related?.length ? 'Related market found · search coverage incomplete' : 'Search coverage incomplete',
           needs_clarification: data.message,
         }[data.outcome] ?? data.outcome;
         for (const candidate of [...(data.direct ?? []), ...(data.related ?? [])]) {
@@ -123,7 +123,7 @@ async function render() {
       });
       takeInput.placeholder = 'BTC will touch $150k by 2027-12-31';
       const examples = node('div', '', workbench, 'example-takes');
-      for (const example of ['BTC will touch $150k', 'ETH will close above $5k', 'SOL will close below $100']) {
+      for (const example of ['BTC will touch $150k', 'Jon Ossoff wins and accepts the 2028 Democratic presidential nomination', 'Jon Ossoff wins the 2028 presidential election']) {
         const button = node('button', example, examples);
         button.onclick = () => { takeInput.value = example; takeInput.focus(); };
       }

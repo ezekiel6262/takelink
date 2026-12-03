@@ -12,7 +12,7 @@ test('matches reviewed rules and isolates session data at the HTTP boundary', { 
   const market = { marketId: 'm1', status: 'open', closeTime: claim.cutoff, metadata: { rules: 'full rules' } };
   const app = createApp({
     verifiedRules: new Map([['m1', { rules: 'full rules', proposition: claim }]]),
-    venue: async () => ({ data: [{ markets: [market] }] }),
+    venue: async (path) => path.startsWith('/markets/') ? market : ({ data: [{ markets: [market] }] }),
   });
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');

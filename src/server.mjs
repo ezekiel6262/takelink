@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { matchMarkets } from './matching.mjs';
 import { createVenue } from './venue.mjs';
 import { parseTake } from './parse-take.mjs';
+import { reviewedMarkets } from './reviewed-markets.mjs';
 
 const fields = ['entity', 'event', 'windowStart', 'cutoff', 'threshold',
   'comparator', 'unit', 'measurementSource', 'winningCondition', 'resolutionSource', 'jurisdiction'];
@@ -58,7 +59,7 @@ async function body(request) {
   }
 }
 
-export function createApp({ venue = createVenue(), database = ':memory:', verifiedRules = new Map(), readOnly = false, sql } = {}) {
+export function createApp({ venue = createVenue(), database = ':memory:', verifiedRules = reviewedMarkets, readOnly = false, sql } = {}) {
   const db = sql ? null : new DatabaseSync(database);
   const schema = `
     CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY);
@@ -101,8 +102,13 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
   }
 
   async function analyze(claim) {
-    const events = await search(claim.entity);
-    const markets = events.flatMap((event) => event.markets ?? [])
+    const reviewedIds = [...verifiedRules].filter(([, record]) => record.proposition.entity === claim.entity);
+    const events = reviewedIds.length ? [] : await search(claim.entity);
+    const details = await Promise.all(reviewedIds.map(async ([id]) => {
+      const response = await venue('/markets/' + encodeURIComponent(id));
+      return response.data ?? response;
+    }));
+    const markets = [...details, ...events.flatMap((event) => event.markets ?? [])]
       .filter((market) => typeof market.marketId === 'string')
       .map((market) => {
         const reviewed = verifiedRules.get(market.marketId);
@@ -239,7 +245,7 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const rulesFile = process.env.TAKELINK_REVIEWED_RULES;
-  const verifiedRules = rulesFile ? new Map(Object.entries(JSON.parse(readFileSync(rulesFile, 'utf8')))) : new Map();
+  const verifiedRules = rulesFile ? new Map(Object.entries(JSON.parse(readFileSync(rulesFile, 'utf8')))) : reviewedMarkets;
   createApp({ database: process.env.TAKELINK_DB ?? 'takelink.sqlite', verifiedRules })
     .listen(Number(process.env.PORT ?? 3000), '127.0.0.1', () => console.log('TakeLink API ready.'));
 }
