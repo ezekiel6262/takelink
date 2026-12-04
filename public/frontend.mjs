@@ -332,6 +332,13 @@ async function render() {
       if (!items.length) node('p', 'No saved markets yet.', panel);
       items.forEach((item) => marketLink(item, panel));
     } else if (page.split('?')[0] === 'portfolio') {
+      node('p', 'Look up positions by wallet or check the fill status of an order.', intro);
+      const portfolioGrid = node('div', '', view, 'portfolio-grid');
+      const holdings = node('section', '', portfolioGrid, 'portfolio-card');
+      node('h2', 'Wallet positions', holdings);
+      node('p', 'Connect Phantom or enter a public Solana address to see positions.', holdings);
+      portfolioGrid.append(panel);
+      panel.className = 'portfolio-card';
       node('h2', 'Track a Jupiter order', panel);
       node('p', 'Use the order account address. A confirmed transaction can still be waiting for a fill.', panel);
       const orderInput = form('Order account address', 'Check status', panel, async (address, result) => {
@@ -362,8 +369,8 @@ async function render() {
           orderInput.form.requestSubmit();
         } else node('p', 'This ID came from an unsigned order. Check its status after submitting it.', panel);
       }
-      const portfolioWallet = form('Public Solana wallet address', 'Load positions', intro, async (owner, result) => {
-        const response = await api('/portfolio?' + new URLSearchParams({ owner }));
+      const portfolioWallet = form('Public Solana wallet address', 'Load positions', holdings, async (owner, result) => {
+        const response = await api('/portfolio?' + new URLSearchParams({ owner: owner.trim() }));
         result.replaceChildren();
         const positions = response.data ?? response.positions ?? response;
         if (!Array.isArray(positions)) throw new Error('Position data is unavailable.');
@@ -374,7 +381,9 @@ async function render() {
             position.contractsDecimal].filter(Boolean).join(' · '), result);
         }
       });
-      connectPhantom(intro, portfolioWallet);
+      const walletActions = node('div', '', holdings, 'portfolio-wallet-actions');
+      connectPhantom(walletActions, portfolioWallet);
+      portfolioWallet.form.querySelector('button[type="submit"], button')?.before(walletActions);
     } else if (page.startsWith('share/')) {
       const data = await api('/shares/' + encodeURIComponent(decodeURIComponent(page.slice(6))));
       if (current !== revision) return;
