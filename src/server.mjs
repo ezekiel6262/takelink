@@ -15,6 +15,7 @@ const frontend = new Map([
   ['/', ['index.html', 'text/html']],
   ['/pencils.css', ['pencils.css', 'text/css']],
   ['/takelink.css', ['takelink.css', 'text/css']],
+  ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
   ['/frontend.mjs', ['frontend.mjs', 'text/javascript']],
 ]);
 
