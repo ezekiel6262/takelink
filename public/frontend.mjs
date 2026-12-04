@@ -356,6 +356,27 @@ async function render() {
           node('small', 'REQUESTED', card, 'eyebrow');
           node('h3', item.question, card);
           if (item.cutoff) node('p', 'Cutoff · ' + new Date(item.cutoff).toLocaleString(), card);
+          const interest = node('button', '', card, 'btn ghost');
+          interest.type = 'button';
+          const status = node('p', '', card);
+          status.setAttribute('role', 'status');
+          const refresh = () => {
+            interest.textContent = item.listingInterest ? 'Remove listing interest' : 'Record listing interest';
+            status.textContent = item.listingInterest
+              ? 'Interest recorded. Notifications are not available yet.' : '';
+          };
+          refresh();
+          interest.onclick = async () => {
+            interest.disabled = true;
+            try {
+              const preference = await api('/requests/' + encodeURIComponent(item.id), 'PATCH', {
+                listingInterest: !item.listingInterest,
+              });
+              item.listingInterest = preference.listingInterest;
+              refresh();
+            } catch (error) { status.textContent = error.message; }
+            finally { interest.disabled = false; }
+          };
         }
       } else items.forEach((item) => marketLink(item, panel));
     } else if (page.split('?')[0] === 'portfolio') {

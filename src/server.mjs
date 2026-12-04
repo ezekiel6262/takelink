@@ -239,10 +239,22 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       }
       if (route === 'GET /api/requests') {
         const owner = await session(req);
-        const requests = await all(`SELECT requests.id, requests.question, requests.terms
+        const requests = await all(`SELECT requests.id, requests.question, requests.terms, interests.opted_in
           FROM interests JOIN requests ON requests.id = interests.request_id
           WHERE interests.session_id = ? ORDER BY requests.question, requests.id LIMIT 100`, owner);
-        return send(200, requests.map(({ id, question, terms }) => ({ id, question, cutoff: JSON.parse(terms).cutoff })));
+        return send(200, requests.map(({ id, question, terms, opted_in }) => ({
+          id, question, cutoff: JSON.parse(terms).cutoff, listingInterest: Number(opted_in) === 1,
+        })));
+      }
+      if (req.method === 'PATCH' && parts.length === 3 && parts[1] === 'requests') {
+        const owner = await session(req);
+        const { listingInterest } = await body(req);
+        if (typeof listingInterest !== 'boolean') throw problem(400, 'Provide a listing-interest preference.');
+        const updated = await get(`UPDATE interests SET opted_in = ?
+          WHERE request_id = ? AND session_id = ? RETURNING request_id`,
+        Number(listingInterest), parts[2], owner);
+        if (!updated) throw problem(404, 'Market request not found in this session.');
+        return send(200, { listingInterest });
       }
       if (route === 'POST /api/requests') {
         const owner = await session(req);
@@ -268,9 +280,13 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       if (route === 'GET /api/internal/request-counts') {
         const secret = process.env.TAKELINK_OPERATOR_TOKEN;
         if (!secret || req.headers.authorization !== 'Bearer ' + secret) throw problem(401, 'Operator access is required.');
-        return send(200, await all(`SELECT requests.id, COUNT(*) AS sessions, SUM(interests.opted_in) AS "notificationOptIns"
+        const report = await all(`SELECT requests.id, requests.question, requests.terms, COUNT(*) AS sessions, SUM(interests.opted_in) AS "notificationOptIns"
           FROM requests JOIN interests ON interests.request_id = requests.id
-          GROUP BY requests.id`));
+          GROUP BY requests.id, requests.question, requests.terms ORDER BY SUM(interests.opted_in) DESC, requests.id LIMIT 100`);
+        return send(200, report.map(({ id, question, terms, sessions, notificationOptIns }) => ({
+          id, question, cutoff: JSON.parse(terms).cutoff, sessions: Number(sessions),
+          notificationOptIns: Number(notificationOptIns),
+        })));
       }
       if (route === 'POST /api/shares') {
         const owner = await session(req);

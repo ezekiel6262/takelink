@@ -53,6 +53,10 @@ test('matches reviewed rules and isolates session data at the HTTP boundary', { 
     const ownRequests = await call('/requests', 'GET', undefined, token);
     assert.equal(ownRequests.data[0].question, request.question);
     assert.deepEqual((await call('/requests', 'GET', undefined, other)).data, []);
+    assert.equal((await call('/requests/' + a.data.id, 'PATCH', { listingInterest: false }, other)).status, 404);
+    assert.deepEqual((await call('/requests/' + a.data.id, 'PATCH', { listingInterest: false }, token)).data,
+      { listingInterest: false });
+    assert.equal((await call('/requests', 'GET', undefined, token)).data[0].listingInterest, false);
     const b = await call('/requests', 'POST', request, other);
     assert.ok(a.data.id);
     assert.equal(a.data.id, b.data.id);
