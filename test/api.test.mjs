@@ -10,9 +10,15 @@ test('matches reviewed rules and isolates session data at the HTTP boundary', { 
     winningCondition: 'one observation touches', resolutionSource: 'index', jurisdiction: null,
   };
   const market = { marketId: 'm1', status: 'open', closeTime: claim.cutoff, metadata: { rules: 'full rules' } };
+  const venueCalls = [];
   const app = createApp({
     verifiedRules: new Map([['m1', { rules: 'full rules', proposition: claim }]]),
-    venue: async (path) => path.startsWith('/markets/') ? market : ({ data: [{ markets: [market] }] }),
+    venue: async (path) => {
+      venueCalls.push(path);
+      return path.startsWith('/markets/') ? market : ({ data: [{ markets: [market, {
+        marketId: 'm2', title: 'Club wins the league', status: 'open', closeTime: claim.cutoff,
+      }] }] });
+    },
   });
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');
@@ -27,6 +33,12 @@ test('matches reviewed rules and isolates session data at the HTTP boundary', { 
     const { data: { token } } = await call('/sessions', 'POST');
     const { data: { token: other } } = await call('/sessions', 'POST');
     assert.equal((await call('/takes/analyze', 'POST', { claim })).data.outcome, 'direct');
+    assert.ok(venueCalls.includes('/events/search?query=btc'));
+    const broad = (await call('/takes/analyze', 'POST', { input: 'A private excerpt', searchTerms: 'Manchester City' })).data;
+    assert.equal(broad.outcome, 'search_incomplete');
+    assert.equal(broad.direct.length, 0);
+    assert.equal(broad.unverifiedCandidates[0].id, 'm2');
+    assert.equal(venueCalls.at(-1), '/events/search?query=Manchester+City');
     const extracted = (await call('/takes/analyze', 'POST', { input: 'BTC will touch $150k by 2099-12-01' })).data;
     assert.equal(extracted.claim.threshold, '150000');
     assert.equal(extracted.claim.event, 'price_reaches');

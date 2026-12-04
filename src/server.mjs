@@ -105,21 +105,34 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
     return events;
   }
 
-  async function analyze(claim) {
+  async function analyze(claim, searchText = claim.entity) {
     const reviewedIds = [...verifiedRules].filter(([, record]) => record.proposition.entity === claim.entity);
-    const events = reviewedIds.length ? [] : await search(claim.entity);
+    const venueSearch = search(searchText);
     const details = await Promise.all(reviewedIds.map(async ([id]) => {
       const response = await venue('/markets/' + encodeURIComponent(id));
       return response.data ?? response;
+    }).concat(venueSearch));
+    const events = details.pop();
+    const titles = new Map();
+    const inventory = events.flatMap((event) => (event.markets ?? []).map((market) => {
+      titles.set(market.marketId, event.metadata?.title ?? event.title);
+      return market;
     }));
-    const markets = [...details, ...events.flatMap((event) => event.markets ?? [])]
+    const seen = new Set();
+    const markets = [...details, ...inventory]
       .filter((market) => typeof market.marketId === 'string')
+      .filter((market) => {
+        if (seen.has(market.marketId)) return false;
+        seen.add(market.marketId);
+        return true;
+      })
       .map((market) => {
         const reviewed = verifiedRules.get(market.marketId);
         const rules = [market.rulesPrimary, market.rulesSecondary].filter(Boolean).join('\n\n') || market.metadata?.rules;
         const rulesVerified = Boolean(reviewed?.rules && reviewed.rules === rules);
         return {
           id: market.marketId, title: market.title, status: market.status,
+          eventTitle: titles.get(market.marketId),
           closesAt: typeof market.closeTime === 'number'
             ? new Date(market.closeTime * 1000).toJSON() : market.closeTime,
           proposition: rulesVerified ? reviewed.proposition : {},
@@ -129,7 +142,8 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       });
     return {
       ...matchMarkets(claim, markets, { complete: false, venues: ['jupiter'], searchedAt: new Date().toISOString() }),
-      unverifiedCandidates: markets.filter((market) => !market.rulesVerified),
+      unverifiedCandidates: markets.filter((market) => !market.rulesVerified && market.status === 'open'
+        && Date.parse(market.closesAt) > Date.now()).slice(0, 20),
     };
   }
 
@@ -183,8 +197,13 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         const value = string(input.input, 'take or excerpt', 8000);
         const parsed = parseTake(value);
         if (!parsed.claim) {
+          if (input.searchTerms !== undefined) {
+            const terms = string(input.searchTerms, 'approved market search terms', 120);
+            const candidates = await analyze({}, terms);
+            return send(200, { ...candidates, ...parsed, outcome: 'search_incomplete' });
+          }
           return send(200, { outcome: 'needs_clarification', ...parsed,
-            message: 'Review the proposition and supply the entity, event, and any known contract terms.' });
+            message: 'Edit the question or provide a short public search phrase to find candidate markets.' });
         }
         return send(200, { ...await analyze(parsed.claim), ...parsed });
       }

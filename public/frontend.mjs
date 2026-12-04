@@ -276,7 +276,15 @@ async function render() {
         }
         if (data.unverifiedCandidates?.length) {
           node('h2', 'Unverified candidates', result);
-          data.unverifiedCandidates.forEach((item) => marketLink(item, result));
+          data.unverifiedCandidates.forEach((item) => marketLink({
+            ...item, title: [item.eventTitle, item.title].filter((part, index, list) => part && list.indexOf(part) === index).join(' · '),
+          }, result));
+        }
+        if (data.outcome === 'needs_clarification') {
+          node('p', 'Only the search phrase you approve below goes to Jupiter.', result);
+          form('Public search phrase (e.g. Manchester City)', 'Find candidate markets', result, async (searchTerms, candidates) => {
+            renderMatch(await api('/takes/analyze', 'POST', { input: searchTerms, searchTerms }), candidates);
+          });
         }
         if (!data.direct?.length) {
           const correction = node('details', '', result, 'work-panel');
