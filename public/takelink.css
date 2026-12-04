@@ -309,6 +309,18 @@ a.browse-row:hover,a.browse-row:focus-visible { background:var(--soft) }
 .portfolio-wallet-actions { display:contents }
 .portfolio-wallet-actions p { flex:1 0 100%;margin:0;color:var(--muted) }
 .portfolio-card .btn { min-height:44px;margin:0 }
+.stacked-form.field { display:grid;gap:14px;justify-items:start }
+.stacked-form.field>label { display:grid;gap:6px;width:100%;min-width:0;margin:0 }
+.stacked-form.field input { width:100%;min-width:0;margin:0 }
+.stacked-form.field>.btn { margin:0;min-height:44px }
+.stacked-form.field>p { margin:0 }
+[data-theme="butter"] .market-share { border-top:1px solid var(--line);padding-top:16px }
+[data-theme="butter"] .market-share>p { margin:12px 0 16px;color:var(--muted) }
+[data-theme="butter"] .market-share .stacked-form { padding:0;margin:0;border:0 }
+.market-share .work-result:not(:empty) { display:flex;flex-wrap:wrap;align-items:center;gap:12px;overflow-wrap:anywhere }
+.market-share .work-result>p { flex-basis:100%;margin:0 }
+.market-share .work-result>p:empty { display:none }
+.portfolio-card .stacked-form { display:flex }
 @media(max-width:720px) {
   .portfolio-grid { grid-template-columns:minmax(0,1fr);gap:18px }
   [data-theme="butter"] .browse-topics { flex-wrap:nowrap;overflow-x:auto }

@@ -38,7 +38,7 @@ async function save(id) {
 function requestMarket(parent, claim) {
   const details = node('details', '', parent, 'work-panel');
   node('summary', 'Request a market', details);
-  const request = node('form', '', details, 'field');
+  const request = node('form', '', details, 'field stacked-form');
   const inputs = {};
   for (const [key, label] of [['question', 'Public market question'], ['entity', 'Entity'],
     ['event', 'Event'], ['cutoff', 'Cutoff with time zone'],
@@ -195,7 +195,7 @@ function connectPhantom(parent, input) {
 }
 
 function form(label, buttonText, parent, action) {
-  const box = node('form', '', parent, 'work-panel field');
+  const box = node('form', '', parent, 'work-panel field stacked-form');
   const caption = node('label', label, box);
   const input = node('input', '', caption);
   input.required = true;
@@ -281,7 +281,7 @@ async function render() {
         if (!data.direct?.length) {
           const correction = node('details', '', result, 'work-panel');
           node('summary', 'Correct the interpreted question', correction);
-          const edit = node('form', '', correction, 'field');
+          const edit = node('form', '', correction, 'field stacked-form');
           const inputs = {};
           const labels = { entity: 'Entity', event: 'Event', cutoff: 'Cutoff', threshold: 'Threshold',
             comparator: 'Comparator', unit: 'Unit', measurementSource: 'Measurement source',
@@ -411,10 +411,10 @@ async function render() {
         catch (error) { status.textContent = error.message; }
         finally { button.disabled = false; }
       };
-      const share = node('details', '', panel);
+      const share = node('details', '', panel, 'market-share');
       node('summary', 'Share this market', share);
       node('p', 'Write the summary you want anyone with the link to see.', share);
-      form('Public summary', 'Publish share link', share, async (publicSummary, result) => {
+      const shareInput = form('Public summary', 'Publish share link', share, async (publicSummary, result) => {
         await ensureSession();
         const published = await api('/shares', 'POST', { marketId: id, publicSummary });
         result.replaceChildren();
@@ -437,6 +437,7 @@ async function render() {
           } catch (error) { status.textContent = error.message; revoke.disabled = false; }
         };
       });
+      shareInput.maxLength = 500;
       const review = node('section', '', view, 'work-panel trade-ticket');
       view.classList.add('market-layout');
       node('h2', 'Buy review', review);
