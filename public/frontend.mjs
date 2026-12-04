@@ -337,15 +337,74 @@ async function render() {
           } catch (error) { status.textContent = error.message; revoke.disabled = false; }
         };
       });
-      const review = node('section', '', view, 'work-panel');
-      node('h2', 'Review a side', review);
-      node('p', 'Check the latest indicative price. Wallet execution is unavailable.', review);
+      const review = node('section', '', view, 'work-panel trade-ticket');
+      node('h2', 'Buy review', review);
+      node('p', 'Choose a side and check its latest indicative price.', review);
       const preview = node('p', '', review);
       preview.setAttribute('aria-live', 'polite');
+      let selectedSide;
+      const sides = node('div', '', review, 'trade-sides');
+      const trade = node('form', '', review, 'field trade-fields');
+      function tradeField(label, placeholder) {
+        const field = node('label', label, trade);
+        const input = node('input', '', field);
+        input.required = true;
+        input.placeholder = placeholder;
+        return input;
+      }
+      const amount = tradeField('Deposit in USDC', '5.00 minimum');
+      amount.inputMode = 'decimal';
+      amount.pattern = '[0-9]{1,9}(\\.[0-9]{1,6})?';
+      const owner = tradeField('Public Solana wallet address', 'Wallet public address');
+      owner.pattern = '[1-9A-HJ-NP-Za-km-z]{32,44}';
+      owner.autocomplete = 'off';
+      owner.spellcheck = false;
+      const prepare = node('button', 'Prepare unsigned order', trade, 'btn dark');
+      prepare.disabled = true;
+      const orderReview = node('p', '', review);
+      orderReview.setAttribute('role', 'status');
+      let preparationAvailable = false;
+      let preparing = false;
+      let orderRevision = 0;
+      const updatePrepare = () => { prepare.disabled = !preparationAvailable || !selectedSide || preparing; };
+      if (market.status !== 'open') orderReview.textContent = 'This market is closed to new orders.';
+      else api('/health').then((health) => {
+        preparationAvailable = health.orderPreparation === true;
+        updatePrepare();
+        orderReview.textContent = preparationAvailable ? 'Wallet signing is unavailable in this build.'
+          : 'Order preparation is unavailable until Jupiter credentials are configured.';
+      }).catch(() => { orderReview.textContent = 'Order preparation availability could not be checked.'; });
+      trade.addEventListener('input', () => { orderRevision++; if (preparationAvailable) orderReview.textContent = ''; });
+      trade.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (prepare.disabled) return;
+        const request = ++orderRevision;
+        const order = { marketId: id, ownerPubkey: owner.value.trim(), side: selectedSide, amount: amount.value.trim() };
+        preparing = true;
+        updatePrepare();
+        orderReview.textContent = 'Preparing unsigned order…';
+        try {
+          await ensureSession();
+          const prepared = await api('/orders/prepare', 'POST', order);
+          if (request !== orderRevision) return;
+          orderReview.textContent = prepared.side.toUpperCase() + ' · ' + prepared.amount + ' USDC deposit'
+            + (prepared.estimatedContracts ? ' · ' + prepared.estimatedContracts + ' estimated contracts' : '')
+            + ' · fees unavailable in this review. Unsigned and unsubmitted.';
+        } catch (error) { if (request === orderRevision) orderReview.textContent = error.message; }
+        finally { preparing = false; updatePrepare(); }
+      });
       for (const side of ['Yes', 'No']) {
-        const choice = node('button', side.toUpperCase(), review, 'btn ghost');
+        const choice = node('button', side.toUpperCase(), sides, 'btn ghost');
+        choice.setAttribute('aria-pressed', 'false');
         choice.onclick = async () => {
-          for (const control of review.querySelectorAll('button')) control.disabled = true;
+          selectedSide = side.toLowerCase();
+          orderRevision++;
+          if (preparationAvailable) orderReview.textContent = '';
+          for (const control of sides.children) {
+            control.disabled = true;
+            control.setAttribute('aria-pressed', String(control === choice));
+          }
+          updatePrepare();
           preview.textContent = 'Refreshing price…';
           try {
             const updated = await api('/markets/' + encodeURIComponent(id));
@@ -355,7 +414,7 @@ async function render() {
               : price == null ? 'Price unavailable.'
               : side.toUpperCase() + ' · $' + (Number(price) / 1e6).toFixed(3) + ' per share · indicative, before fees';
           } catch (error) { preview.textContent = error.message; }
-          finally { for (const control of review.querySelectorAll('button')) control.disabled = false; }
+          finally { for (const control of sides.children) control.disabled = false; }
         };
       }
     }

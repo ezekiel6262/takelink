@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { matchMarkets } from './matching.mjs';
 import { createVenue } from './venue.mjs';
 import { parseTake } from './parse-take.mjs';
+import { prepareBuy } from './prepare-buy.mjs';
 import { reviewedMarkets } from './reviewed-markets.mjs';
 
 const fields = ['entity', 'event', 'windowStart', 'cutoff', 'threshold',
@@ -144,7 +145,13 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       const parts = url.pathname.split('/').filter(Boolean);
       if (parts[0] !== 'api') return send(404, { error: 'Route not found.' });
       const route = req.method + ' ' + url.pathname;
-      if (route === 'GET /api/health') return send(200, { status: 'ok', execution: 'disabled', readOnly });
+      if (route === 'GET /api/health') return send(200, { status: 'ok', execution: 'disabled', readOnly,
+        orderPreparation: Boolean(process.env.JUPITER_API_KEY) && !readOnly });
+      if (route === 'POST /api/orders/prepare') {
+        if (!process.env.JUPITER_API_KEY) throw problem(503, 'Order preparation is awaiting Jupiter credentials.');
+        await session(req);
+        return send(200, await prepareBuy(venue, await body(req)));
+      }
       if (readOnly && (['sessions', 'watchlist', 'requests', 'shares', 'internal'].includes(parts[1]))) {
         return send(503, { error: 'Saved data is unavailable in this preview.' });
       }

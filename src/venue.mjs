@@ -1,9 +1,14 @@
 const base = 'https://api.jup.ag/prediction/v1';
 
 export function createVenue({ key = process.env.JUPITER_API_KEY, fetcher = fetch } = {}) {
-  return async function venue(path) {
+  return async function venue(path, order) {
+    if (order && (path !== '/orders' || !key)) {
+      throw Object.assign(new Error('Order preparation requires a Jupiter API key.'), { status: 503 });
+    }
     const response = await fetcher(base + path, {
-      headers: key ? { 'x-api-key': key } : {},
+      method: order ? 'POST' : 'GET',
+      headers: { ...(key && { 'x-api-key': key }), ...(order && { 'Content-Type': 'application/json' }) },
+      body: order ? JSON.stringify(order) : undefined,
       redirect: 'error',
       signal: AbortSignal.timeout(8000),
     }).catch((cause) => {

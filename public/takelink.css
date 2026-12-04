@@ -191,6 +191,10 @@ button:focus-visible,a:focus-visible,input:focus-visible { outline:2px solid var
 .browse-price { color:var(--yes-ink) }
 a.browse-row:hover,a.browse-row:focus-visible { background:var(--soft) }
 .browse-empty { padding:0 20px }
+.trade-sides { display:flex;gap:8px }
+.trade-sides button[aria-pressed="true"] { border-color:var(--accent);color:var(--accent) }
+.trade-fields { display:grid;gap:12px;max-width:460px }
+.trade-fields .btn { justify-self:start }
 @media(max-width:600px) {
   .browse-row { grid-template-columns:minmax(0,1fr) 55px;padding:12px }
   .browse-history,.browse-header span:nth-child(2),.browse-header span:last-child { display:none }
