@@ -206,7 +206,8 @@ async function render() {
   if (page === 'home') return renderTicker();
   const intro = node('div', '', view, 'intro');
   const title = page === 'discover' ? 'Find the market behind your take.' :
-    page === 'watchlist' ? 'Watchlist' : page === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' : 'Market';
+    page === 'watchlist' ? 'Watchlist' : page === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
+      page.startsWith('share/') ? 'Shared market' : 'Market';
   node('h1', title, intro);
   const panel = node('section', '', view, 'work-panel');
   try {
@@ -283,6 +284,11 @@ async function render() {
             position.contractsDecimal].filter(Boolean).join(' · '), result);
         }
       });
+    } else if (page.startsWith('share/')) {
+      const data = await api('/shares/' + encodeURIComponent(decodeURIComponent(page.slice(6))));
+      if (current !== revision) return;
+      node('p', data.summary, panel);
+      if (data.marketId) marketLink({ marketId: data.marketId, title: 'Open live market and rules' }, panel);
     } else if (page.startsWith('market/')) {
       const id = decodeURIComponent(page.slice(7));
       const response = await api('/markets/' + encodeURIComponent(id));
@@ -305,6 +311,32 @@ async function render() {
         catch (error) { status.textContent = error.message; }
         finally { button.disabled = false; }
       };
+      const share = node('details', '', panel);
+      node('summary', 'Share this market', share);
+      node('p', 'Write the summary you want anyone with the link to see.', share);
+      form('Public summary', 'Publish share link', share, async (publicSummary, result) => {
+        await ensureSession();
+        const published = await api('/shares', 'POST', { marketId: id, publicSummary });
+        result.replaceChildren();
+        const url = new URL('#share/' + encodeURIComponent(published.id), location.href).href;
+        const link = node('a', 'Open public share page', result);
+        link.href = url;
+        const copy = node('button', 'Copy link', result, 'btn ghost');
+        const status = node('p', '', result);
+        status.setAttribute('role', 'status');
+        copy.onclick = async () => {
+          try { await navigator.clipboard.writeText(url); status.textContent = 'Link copied.'; }
+          catch { status.textContent = url; }
+        };
+        const revoke = node('button', 'Revoke link', result, 'btn ghost');
+        revoke.onclick = async () => {
+          revoke.disabled = true;
+          try {
+            await api('/shares/' + encodeURIComponent(published.id), 'DELETE');
+            result.textContent = 'Share link revoked.';
+          } catch (error) { status.textContent = error.message; revoke.disabled = false; }
+        };
+      });
       const review = node('section', '', view, 'work-panel');
       node('h2', 'Review a side', review);
       node('p', 'Check the latest indicative price. Wallet execution is unavailable.', review);

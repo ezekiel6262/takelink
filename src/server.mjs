@@ -221,6 +221,11 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         const owner = await session(req);
         const input = await body(req);
         const data = { summary: string(input.publicSummary, 'approved public summary', 500) };
+        if (input.marketId !== undefined) {
+          const marketId = string(input.marketId, 'market ID');
+          if (!/^[A-Za-z0-9_-]+$/.test(marketId)) throw problem(400, 'Invalid market ID.');
+          data.marketId = marketId;
+        }
         const id = randomUUID();
         await run('INSERT INTO shares VALUES (?, ?, ?)', id, owner, JSON.stringify(data));
         return send(201, { id, path: '/api/shares/' + id });
