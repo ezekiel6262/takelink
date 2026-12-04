@@ -134,6 +134,25 @@ button:focus-visible,a:focus-visible,input:focus-visible { outline:2px solid var
 .closing-cta h2 { margin:0 }
 .closing-cta .btn { background:var(--bg);color:var(--ink) }
 @media(max-width:720px){ .request-story { grid-template-columns:1fr;gap:16px } }
+.hero-pair { align-self:center; min-width:0 }
+#hero-slide { min-height:365px }
+.paper-note header,.outcomes span { display:flex; justify-content:space-between; align-items:center; gap:8px }
+.paper-note small { padding:4px 8px; border-radius:6px; background:#15161a; color:#f3efe6 }
+.hero-pair .hero-note { margin:12px 0 0; font:13px/1.4 Inter,sans-serif; color:var(--muted) }
+.match-wire { position:relative; background:none }
+.match-wire svg { position:absolute; width:100%; height:100%; inset:0 }
+.match-wire path { fill:none; stroke:var(--accent); stroke-width:2.4; stroke-dasharray:1; }
+.match-wire span { z-index:1 }
+.hero-dots { display:flex; gap:7px; margin-top:24px }
+.hero-dots button { width:36px; height:26px; padding:0; border:0; background:none }
+.hero-dots button::after { content:""; display:block; width:100%; height:4px; border-radius:4px; background:#3a404a }
+.hero-dots button[aria-pressed="true"]::after { background:var(--accent) }
+@media(prefers-reduced-motion:no-preference) {
+  .hero-enter { animation:hero-snap .7s cubic-bezier(.2,.7,.2,1) both }
+  .hero-enter .match-wire path { animation:hero-wire 1.6s .1s both }
+}
+@keyframes hero-snap { from {opacity:0;transform:translateY(24px) scale(.98)} to {opacity:1;transform:none} }
+@keyframes hero-wire { from {stroke-dashoffset:1} to {stroke-dashoffset:0} }
 @media(max-width:720px){
   .lnav,.sidebar { padding:14px 16px }
   .lnav nav,.snav { display:none }

@@ -14,10 +14,13 @@
     <h1>Every take is a trade <em>waiting to be found.</em></h1>
     <p class="lead">Start with a view in your own words. TakeLink finds relevant prediction markets and shows exactly what makes YES or NO win.</p>
     <div class="ctas"><a class="btn dark lg" href="#discover">Find a market</a><a class="btn ghost lg" href="#how-it-works" id="how-link">See how it works</a></div>
-  </div><div class="hero-pair">
-    <article class="paper-note"><small>YOUR TAKE</small><p>“Bitcoin touches $150k this year.”</p></article>
-    <div class="match-wire"><span>RELATED MARKET</span></div>
-    <article class="hero-market"><small>ILLUSTRATIVE MARKET</small><p>Will BTC close above $150k at year-end?</p><div class="outcomes"><span>YES</span><span>NO</span></div></article>
+  </div><div class="hero-pair" aria-label="Illustrative matching examples">
+    <div id="hero-slide">
+      <article class="paper-note"><header><b id="hero-author">Example X post</b><small id="hero-source">X POST</small></header><p id="hero-take">BTC tags $150k at some point in 2027.</p></article>
+      <div class="match-wire"><svg viewBox="0 0 400 96" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M70 0 C70 60 330 36 330 96" /></svg><span id="hero-match">Direct match</span></div>
+      <article class="hero-market"><small id="hero-cutoff">EXAMPLE MARKET · DEC 31 2027</small><p id="hero-question">Will BTC trade at or above $150,000 at any time in 2027?</p><div class="outcomes"><span>YES <b id="hero-yes">41¢</b></span><span>NO <b id="hero-no">60¢</b></span></div><p class="hero-note" id="hero-note">Same event and observation window.</p></article>
+    </div>
+    <div class="hero-dots" aria-label="Choose an example"><button type="button" aria-label="Show Bitcoin example" aria-pressed="true"></button><button type="button" aria-label="Show rate-cut example" aria-pressed="false"></button><button type="button" aria-label="Show Solana example" aria-pressed="false"></button></div>
   </div></section>
   <section class="market-band" aria-label="Live market prices">
     <span>LIVE · JUPITER</span><div id="live-ticker"><p>Loading markets…</p></div>

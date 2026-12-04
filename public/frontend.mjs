@@ -264,6 +264,37 @@ async function render() {
 
 const curtain = document.querySelector('#curtain');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const heroExamples = [
+  ['Example X post', 'X POST', 'BTC tags $150k at some point in 2027. Not a close. A touch.',
+    'Direct match', 'DEC 31 2027', 'Will BTC trade at or above $150,000 at any time in 2027?', '41¢', '60¢', 'Same event and observation window.'],
+  ['The Rate Sheet', 'NEWSLETTER', 'Markets are underpricing a March cut. The data has already turned.',
+    'Direct match', 'MAR 17 2027', 'Will the Fed cut rates at the March 2027 FOMC meeting?', '33¢', '68¢', 'Resolves on the FOMC statement published that day.'],
+  ['Your take', 'YOUR WORDS', 'SOL flips $400 before summer.',
+    'Related · check the window', 'JUN 30 2027', 'Will SOL close above $400 on June 30, 2027?', '22¢', '79¢', 'Difference: your take is a touch, this market is a close.'],
+];
+const heroSlide = document.querySelector('#hero-slide');
+const hero = heroSlide.closest('.hero-pair');
+const heroDots = [...hero.querySelectorAll('button')];
+let heroIndex = 0;
+function showHero(index) {
+  heroIndex = index;
+  const fields = ['author', 'source', 'take', 'match', 'cutoff', 'question', 'yes', 'no', 'note'];
+  fields.forEach((field, i) => {
+    document.querySelector('#hero-' + field).textContent = (field === 'cutoff' ? 'EXAMPLE MARKET · ' : '') + heroExamples[index][i];
+  });
+  heroDots.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+  heroSlide.classList.remove('hero-enter');
+  void heroSlide.offsetWidth;
+  heroSlide.classList.add('hero-enter');
+}
+heroDots.forEach((button, i) => button.addEventListener('click', () => showHero(i)));
+showHero(0);
+setInterval(() => {
+  if (!reducedMotion.matches && !document.hidden && !hero.closest('[hidden]')
+      && !hero.matches(':hover') && !hero.contains(document.activeElement)) {
+    showHero((heroIndex + 1) % heroExamples.length);
+  }
+}, 4800);
 let routeTimers = [];
 addEventListener('hashchange', () => {
   routeTimers.forEach(clearTimeout);
