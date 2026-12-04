@@ -1,4 +1,6 @@
 const view = document.querySelector('#view');
+const ticker = document.querySelector('#live-ticker');
+let homeFeed;
 let session = localStorage.getItem('takelink-session');
 let revision = 0;
 
@@ -74,6 +76,27 @@ function marketLink(item, parent) {
   if (yes != null && Number.isFinite(Number(yes))) node('small', 'YES · $' + (Number(yes) / 1e6).toFixed(2), link);
 }
 
+function marketFeed() {
+  homeFeed ??= api('/markets').finally(() => { homeFeed = undefined; });
+  return homeFeed;
+}
+
+async function renderTicker() {
+  try {
+    const feed = await marketFeed();
+    const markets = (feed.data ?? feed).flatMap((event) => event.markets ?? [])
+      .filter((market) => market.status === 'open' && market.pricing?.buyYesPriceUsd != null).slice(0, 10);
+    ticker.replaceChildren();
+    if (!markets.length) return node('p', 'No priced markets available.', ticker);
+    const track = node('div', '', ticker, 'ticker-track');
+    for (let i = 0; i < 2; i++) {
+      const group = node('div', '', track, 'ticker-group');
+      if (i) { group.setAttribute('aria-hidden', 'true'); group.inert = true; }
+      markets.forEach((market) => marketLink(market, group));
+    }
+  } catch { ticker.textContent = 'Live prices are temporarily unavailable.'; }
+}
+
 function form(label, buttonText, parent, action) {
   const box = node('form', '', parent, 'work-panel field');
   const caption = node('label', label, box);
@@ -105,7 +128,7 @@ async function render() {
     link.classList.toggle('on', link.hash === '#' + page);
   });
   view.replaceChildren();
-  if (page === 'home') return;
+  if (page === 'home') return renderTicker();
   const intro = node('div', '', view, 'intro');
   const title = page === 'discover' ? 'Find the market behind your take.' :
     page === 'watchlist' ? 'Watchlist' : page === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' : 'Market';
@@ -167,7 +190,7 @@ async function render() {
         button.onclick = () => { takeInput.value = example; takeInput.focus(); };
       }
       node('h2', 'Trending markets', panel);
-      const response = await api('/markets');
+      const response = await marketFeed();
       if (current !== revision) return;
       for (const event of response.data ?? response) {
         (event.markets ?? []).forEach((item) => marketLink(item, panel));

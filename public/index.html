@@ -19,18 +19,42 @@
     <div class="match-wire"><span>RELATED MARKET</span></div>
     <article class="hero-market"><small>ILLUSTRATIVE MARKET</small><p>Will BTC close above $150k at year-end?</p><div class="outcomes"><span>YES</span><span>NO</span></div></article>
   </div></section>
-  <section class="home-section" id="how-it-works">
-    <h2>From a take to a contract</h2>
-    <div class="home-grid">
-      <article><h3>Enter a view</h3><p>Start with what you think will happen. The current parser handles BTC, ETH, and SOL price thresholds.</p></article>
-      <article><h3>Compare the terms</h3><p>Check the exact event, cutoff, and resolution criteria. Touching a price during the year and closing above it at year-end are different outcomes.</p></article>
-      <article><h3>Follow the market</h3><p>Save a contract to your watchlist, or look up positions using a public Solana address.</p></article>
-    </div>
+  <section class="market-band" aria-label="Live market prices">
+    <span>LIVE · JUPITER</span><div id="live-ticker"><p>Loading markets…</p></div>
   </section>
   <section class="home-section home-example">
-    <div><h2>Same price. Different question.</h2><p>A market can look relevant while settling on a different observation.</p><a class="btn dark sm" href="#discover">Compare a take</a></div>
+    <div><small class="eyebrow">WHY THE RULES MATTER</small><h2>Same threshold. Different question. Different payout.</h2><p>A market can look relevant while settling on a different observation.</p></div>
     <div class="home-grid comparison"><article><small>Your take</small><h3>BTC touches $150k</h3><p>Any qualifying observation during the window.</p></article><article><small>Related contract</small><h3>BTC closes above $150k</h3><p>Only the specified closing observation counts.</p></article></div>
   </section>
+  <section class="home-section" id="how-it-works">
+    <small class="eyebrow">HOW IT WORKS</small><h2>From “I wonder if” to settled.</h2>
+    <div class="home-grid steps-grid">
+      <article><small>01</small><h3>Start with a take</h3><p>Enter a view in your own words and check what TakeLink understood.</p></article>
+      <article><small>02</small><h3>Find its market</h3><p>Compare the question, cutoff and rules against your take.</p></article>
+      <article><small>03</small><h3>Choose a side</h3><p>Inspect current YES and NO prices. Wallet execution is in development.</p></article>
+      <article><small>04</small><h3>Follow the position</h3><p>Save a market or look up existing positions by public Solana address.</p></article>
+      <article><small>05</small><h3>See the outcome</h3><p>Read the market’s rules and status to understand how it settles.</p></article>
+    </div>
+  </section>
+  <section class="home-section">
+    <small class="eyebrow">THREE SEARCH OUTCOMES</small><h2>Every search ends somewhere useful.</h2>
+    <div class="home-grid states-grid">
+      <article><small class="eyebrow">DIRECT MATCH</small><h3>Same proposition</h3><p>Open the verified market and inspect what makes YES win.</p></article>
+      <article><small>RELATED MARKET</small><h3>See the difference</h3><p>Compare the terms that could change which side wins.</p></article>
+      <article><small>NO VERIFIED DIRECT MATCH</small><h3>Refine or request</h3><p>See what was searched and propose a more precise question.</p></article>
+    </div>
+  </section>
+  <section class="home-section request-story">
+    <div><small class="eyebrow">WHEN A MARKET IS MISSING</small><h2>Your search becomes a listing request.</h2><p>Draft a binary question and specify the cutoff, winning condition and source that can settle it.</p><a class="btn ghost" href="#discover">Start with a take</a></div>
+    <ol><li>Search available markets</li><li>Review the proposed terms</li><li>Submit your market request</li><li>An operator decides what to list</li></ol>
+  </section>
+  <section class="home-section"><div class="home-grid trust-grid">
+    <article><h3>Rules first</h3><p>See what makes YES win before choosing a side.</p></article>
+    <article><h3>Private context</h3><p>Pasted excerpts stay out of public cards by default.</p></article>
+    <article><h3>Source attribution</h3><p>A match doesn’t imply the original author endorsed or traded it.</p></article>
+    <article><h3>Live coverage</h3><p>Prices and rules come from Jupiter. Search results show coverage limits.</p></article>
+  </div></section>
+  <section class="home-section"><div class="closing-cta"><h2>Got a take? Find its market.</h2><a class="btn dark" href="#discover">Open Discover</a></div></section>
   <footer class="home-section home-footer"><a class="brand" href="#home"><i class="linkmark" aria-hidden="true"></i>TakeLink</a><a href="#docs">Documentation</a><a href="#discover">Discover</a></footer>
 </div>
 <div id="appshell" hidden>
