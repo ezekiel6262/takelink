@@ -81,6 +81,77 @@ function marketFeed() {
   return homeFeed;
 }
 
+function browseMarkets(panel) {
+  node('h2', 'Or browse live markets', panel);
+  const updated = node('p', 'Loading Jupiter markets…', panel);
+  updated.setAttribute('role', 'status');
+  const controls = node('div', '', panel, 'browse-controls');
+  const search = node('form', '', controls, 'field browse-search');
+  const input = node('input', '', search);
+  input.type = 'search';
+  input.placeholder = 'Search events';
+  input.setAttribute('aria-label', 'Search events');
+  node('button', 'Search', search, 'btn ghost');
+  const topics = node('div', '', panel, 'browse-topics');
+  const table = node('div', '', panel, 'browse-table');
+  const header = node('div', '', table, 'browse-row browse-header');
+  ['Market', '24H', 'YES', 'Move'].forEach((label) => node('span', label, header));
+  const rows = node('div', '', table);
+  let events = [];
+  let topic = 'Trending';
+  let revision = 0;
+  const categories = { Crypto: ['crypto'], Macro: ['economics', 'macro', 'finance'],
+    Politics: ['politics'], Sports: ['sports'], Culture: ['culture', 'entertainment'] };
+  function draw() {
+    rows.replaceChildren();
+    for (const event of events) {
+      if (topic !== 'Trending' && !categories[topic].includes(String(event.category ?? '').toLowerCase())) continue;
+      const eventTitle = event.metadata?.title ?? event.title;
+      for (const market of event.markets ?? []) {
+        if (market.status !== 'open' || !market.marketId) continue;
+        const row = node('a', '', rows, 'browse-row');
+        row.href = '#market/' + encodeURIComponent(market.marketId);
+        const label = node('span', '', row);
+        const title = market.title ?? market.marketId;
+        node('strong', eventTitle && eventTitle !== title ? eventTitle + ' · ' + title : title, label);
+        node('small', [event.category, market.provider, 'Jupiter'].filter(Boolean).join(' · '), label);
+        const price = market.pricing?.buyYesPriceUsd;
+        node('span', '—', row, 'browse-history');
+        node('span', price != null && Number.isFinite(Number(price)) ? (Number(price) / 10000).toFixed(1).replace(/\.0$/, '') + '¢' : '—', row, 'browse-price');
+        node('span', '—', row, 'browse-history');
+      }
+    }
+    if (!rows.childElementCount) node('p', 'No open markets found for this view.', rows, 'browse-empty');
+  }
+  async function load(query) {
+    const request = ++revision;
+    updated.textContent = 'Loading Jupiter markets…';
+    try {
+      const feed = query ? await api('/markets?' + new URLSearchParams({ query })) : await marketFeed();
+      if (request !== revision) return;
+      events = feed.data ?? feed;
+      if (!Array.isArray(events)) throw new Error('Market feed unavailable.');
+      updated.textContent = 'Jupiter prices retrieved at ' + new Date().toLocaleTimeString() + '.';
+      draw();
+    } catch (error) {
+      if (request !== revision) return;
+      rows.replaceChildren();
+      updated.textContent = error.message;
+    }
+  }
+  for (const name of ['Trending', ...Object.keys(categories)]) {
+    const button = node('button', name, topics, 'btn ghost');
+    button.setAttribute('aria-pressed', String(name === topic));
+    button.onclick = () => {
+      topic = name;
+      for (const control of topics.children) control.setAttribute('aria-pressed', String(control === button));
+      draw();
+    };
+  }
+  search.onsubmit = (event) => { event.preventDefault(); load(input.value.trim()); };
+  load('');
+}
+
 async function renderTicker() {
   try {
     const feed = await marketFeed();
@@ -189,12 +260,7 @@ async function render() {
         const button = node('button', example, examples);
         button.onclick = () => { takeInput.value = example; takeInput.focus(); };
       }
-      node('h2', 'Trending markets', panel);
-      const response = await marketFeed();
-      if (current !== revision) return;
-      for (const event of response.data ?? response) {
-        (event.markets ?? []).forEach((item) => marketLink(item, panel));
-      }
+      browseMarkets(panel);
     } else if (page === 'watchlist') {
       const items = session ? await api('/watchlist') : [];
       if (current !== revision) return;
