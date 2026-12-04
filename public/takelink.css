@@ -162,7 +162,7 @@ button:focus-visible,a:focus-visible,input:focus-visible { outline:2px solid var
 .app-help { margin-top:auto;font-size:14px }
 .app-top { display:none }
 .app { width:100%;min-width:0;padding-inline:clamp(18px,4vw,48px) }
-#view>.work-panel { margin-top:24px;padding:20px 0 }
+#view:not(.market-layout)>.work-panel { margin-top:24px;padding:20px 0 }
 .browse-search { align-items:center }
 .browse-search input { margin:0;flex:1 1 200px }
 .browse-search .btn { flex-shrink:0 }
@@ -175,7 +175,7 @@ button:focus-visible,a:focus-visible,input:focus-visible { outline:2px solid var
   .app-sidebar { display:none }
   .app-top { display:flex;align-items:center;justify-content:space-between;padding-bottom:14px;margin-bottom:22px;border-bottom:1px solid var(--line) }
   .app-top a:last-child { color:var(--muted);font-size:14px;text-decoration:none }
-  #view>.work-panel { padding:14px 0 }
+  #view:not(.market-layout)>.work-panel { padding:14px 0 }
 }
 .browse-search,.browse-topics { display:flex;gap:8px;flex-wrap:wrap }
 .browse-search input { width:min(100%,320px) }
@@ -283,6 +283,14 @@ a.browse-row:hover,a.browse-row:focus-visible { background:var(--soft) }
 [data-theme="butter"] .browse-row .browse-outcome { color:var(--muted);margin-top:4px }
 [data-theme="butter"] .browse-header { font-weight:800;letter-spacing:.045em }
 [data-theme="butter"] .market-layout>.work-panel details { margin-top:16px;overflow-wrap:anywhere }
+[data-theme="butter"] .market-layout>.work-panel { min-width:0;overflow-wrap:break-word }
+[data-theme="butter"] .market-layout>.work-panel summary { cursor:pointer;font-weight:700 }
+[data-theme="butter"] .market-layout>.work-panel p { line-height:1.55 }
+[data-theme="butter"] .trade-fields { max-width:none;gap:12px }
+[data-theme="butter"] .trade-fields label { margin:0 }
+[data-theme="butter"] .trade-fields input { margin-top:5px }
+[data-theme="butter"] .trade-fields .btn { margin:0 }
+.trade-ticket [role="status"]:empty,.trade-ticket [aria-live]:empty,.work-result:empty { display:none }
 [data-theme="butter"] .browse-controls { margin:18px 0 16px }
 [data-theme="butter"] .browse-search { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:stretch;max-width:680px;margin:0 }
 [data-theme="butter"] .browse-search input { width:100%;min-width:0;min-height:48px }

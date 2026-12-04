@@ -475,8 +475,8 @@ async function render() {
         preparationAvailable = health.orderPreparation === true;
         walletSubmission = health.walletSubmission === true;
         updatePrepare();
-        orderReview.textContent = preparationAvailable ? (walletSubmission ? '' : 'Wallet signing is disabled.')
-          : 'Order preparation is unavailable until Jupiter credentials are configured.';
+        orderReview.textContent = preparationAvailable ? (walletSubmission ? '' : 'Phantom can connect for address lookup. Live signing and submission are turned off.')
+          : 'Order preparation is unavailable. You can still connect Phantom to fill your public address.';
       }).catch(() => { orderReview.textContent = 'Order preparation availability could not be checked.'; });
       trade.addEventListener('input', () => { orderRevision++; if (preparationAvailable) orderReview.textContent = ''; });
       trade.addEventListener('submit', async (event) => {
