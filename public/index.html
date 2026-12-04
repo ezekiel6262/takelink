@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="butter">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TakeLink</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,500;1,9..144,700&display=swap">
 <link rel="stylesheet" href="/takelink.css">
 <body>
 <div id="landing">
@@ -12,16 +12,16 @@
     <nav aria-label="Main"><a href="#discover">Discover</a><a href="#watchlist">Watchlist</a><a href="#portfolio">Portfolio</a><a href="#docs">Docs</a></nav><a class="btn dark sm" href="#discover">Open app</a></header>
   <section class="lsec hero"><div class="txt">
     <span class="venue-label">● Live market data from Jupiter</span>
-    <h1>Every take is a trade <em>waiting to be found.</em></h1>
+    <h1>Every take has a <em>market.</em></h1>
     <p class="lead">Start with a view in your own words. TakeLink finds relevant prediction markets and shows exactly what makes YES or NO win.</p>
-    <div class="ctas"><a class="btn dark lg" href="#discover">Find a market</a><a class="btn ghost lg" href="#how-it-works" id="how-link">See how it works</a></div>
+    <div class="ctas"><a class="btn dark lg" href="#discover">Paste a take</a><a class="btn ghost lg" href="#discover?browse=1">Browse markets</a></div>
   </div><div class="hero-pair" aria-label="Illustrative matching examples">
+    <div class="hero-dots" aria-label="Choose an example"><button type="button" aria-pressed="true">Bitcoin</button><button type="button" aria-pressed="false">Fed rates</button><button type="button" aria-pressed="false">Solana</button></div>
     <div id="hero-slide">
       <article class="paper-note"><header><b id="hero-author">Example X post</b><small id="hero-source">X POST</small></header><p id="hero-take">BTC tags $150k at some point in 2027.</p></article>
       <div class="match-wire"><svg viewBox="0 0 400 96" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M70 0 C70 60 330 36 330 96" /></svg><span id="hero-match">Direct match</span></div>
       <article class="hero-market"><small id="hero-cutoff">EXAMPLE MARKET · DEC 31 2027</small><p id="hero-question">Will BTC trade at or above $150,000 at any time in 2027?</p><div class="outcomes"><span>YES <b id="hero-yes">41¢</b></span><span>NO <b id="hero-no">60¢</b></span></div><p class="hero-note" id="hero-note">Same event and observation window.</p></article>
     </div>
-    <div class="hero-dots" aria-label="Choose an example"><button type="button" aria-label="Show Bitcoin example" aria-pressed="true"></button><button type="button" aria-label="Show rate-cut example" aria-pressed="false"></button><button type="button" aria-label="Show Solana example" aria-pressed="false"></button></div>
   </div></section>
   <section class="market-band" aria-label="Live market prices">
     <span>LIVE · JUPITER</span><div id="live-ticker"><p>Loading markets…</p></div>
@@ -31,13 +31,12 @@
     <div class="home-grid comparison"><article><small>Your take</small><h3>BTC touches $150k</h3><p>Any qualifying observation during the window.</p></article><article><small>Related contract</small><h3>BTC closes above $150k</h3><p>Only the specified closing observation counts.</p></article></div>
   </section>
   <section class="home-section" id="how-it-works">
-    <small class="eyebrow">HOW IT WORKS</small><h2>From “I wonder if” to settled.</h2>
+    <small class="eyebrow">HOW IT WORKS</small><h2>Four steps, <em>no guessing.</em></h2>
     <div class="home-grid steps-grid">
       <article><small>01</small><h3>Start with a take</h3><p>Enter a view in your own words and check what TakeLink understood.</p></article>
       <article><small>02</small><h3>Find its market</h3><p>Compare the question, cutoff and rules against your take.</p></article>
       <article><small>03</small><h3>Choose a side</h3><p>Inspect current YES and NO prices. Wallet execution is in development.</p></article>
-      <article><small>04</small><h3>Follow the position</h3><p>Save a market or look up existing positions by public Solana address.</p></article>
-      <article><small>05</small><h3>See the outcome</h3><p>Read the market’s rules and status to understand how it settles.</p></article>
+      <article><small>04</small><h3>Follow the outcome</h3><p>Save markets, look up positions, and see how each question settles.</p></article>
     </div>
   </section>
   <section class="home-section">

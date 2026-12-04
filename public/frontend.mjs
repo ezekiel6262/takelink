@@ -217,6 +217,7 @@ function form(label, buttonText, parent, action) {
 async function render() {
   const current = ++revision;
   const page = location.hash.slice(1) || 'home';
+  const discover = page.split('?')[0] === 'discover';
   document.body.dataset.screen = page.split('/')[0];
   document.querySelector('#landing').hidden = page !== 'home';
   document.querySelector('#appshell').hidden = page === 'home';
@@ -230,7 +231,7 @@ async function render() {
   view.replaceChildren();
   if (page === 'home') return renderTicker();
   const intro = node('div', '', view, 'intro');
-  const title = page === 'discover' ? 'Find the market behind your take.' :
+  const title = discover ? 'What did you read today?' :
     page === 'watchlist' ? 'Watchlist' : page.split('?')[0] === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
       page.startsWith('share/') ? 'Shared market' : 'Market';
   node('h1', title, intro);
@@ -249,7 +250,7 @@ async function render() {
         node('h2', heading, section);
         node('p', copy, section);
       }
-    } else if (page === 'discover') {
+    } else if (discover) {
       node('p', 'Find a live question and compare its rules with your view.', intro);
       const workbench = node('div', '', intro, 'take-workbench');
       function renderMatch(data, result) {
@@ -323,6 +324,7 @@ async function render() {
         button.onclick = () => { takeInput.value = example; takeInput.focus(); };
       }
       browseMarkets(panel);
+      if (new URLSearchParams(page.split('?')[1]).has('browse')) panel.scrollIntoView({ block: 'start' });
     } else if (page === 'watchlist') {
       const items = session ? await api('/watchlist') : [];
       if (current !== revision) return;
@@ -572,31 +574,24 @@ setInterval(() => {
     showHero((heroIndex + 1) % heroExamples.length);
   }
 }, 4800);
-let routeTimers = [];
-addEventListener('hashchange', () => {
-  routeTimers.forEach(clearTimeout);
-  if (reducedMotion.matches) {
-    window.scrollTo(0, 0);
-    return render();
-  }
-  curtain.className = '';
-  if (location.hash.startsWith('#market/')) {
-    window.scrollTo(0, 0);
-    return render();
-  }
-  void curtain.offsetWidth;
-  curtain.className = 'in';
-  routeTimers = [
-    setTimeout(() => {
-      window.scrollTo(0, 0);
-      render();
-      curtain.className = 'out';
-    }, 500),
-    setTimeout(() => { curtain.className = ''; }, 1100),
-  ];
+function meltEntrance() {
+  if (reducedMotion.matches) return;
+  const route = location.hash.slice(1).split('?')[0] || 'home';
+  if (!['home', 'discover'].includes(route)) return;
+  try {
+    if (sessionStorage.getItem('butter-melt-' + route)) return;
+    sessionStorage.setItem('butter-melt-' + route, '1');
+  } catch { return; }
+  curtain.className = 'melt';
+}
+curtain.addEventListener('animationend', (event) => {
+  if (event.target === curtain) curtain.className = '';
 });
-document.querySelector('#how-link').addEventListener('click', (event) => {
-  event.preventDefault();
-  document.querySelector('#how-it-works').scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+addEventListener('hashchange', () => {
+  curtain.className = '';
+  window.scrollTo(0, 0);
+  render();
+  meltEntrance();
 });
 render();
+meltEntrance();
