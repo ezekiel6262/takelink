@@ -12,10 +12,17 @@ test('prepares a NO order in exact USDC units and stops on invalid inputs', asyn
     calls.push([path, order]);
     if (path.startsWith('/markets/')) return { status: 'open', closeTime: 2 };
     if (path === '/trading-status') return { trading_active: true };
-    return { transaction: 'dGVzdA==', order: { orderPubkey: ownerPubkey, requiredSigners: [ownerPubkey] } };
+    return { transaction: 'dGVzdA==', requiredSigners: [ownerPubkey], order: {
+      orderPubkey: ownerPubkey, orderCostUsd: '4900000', maxBuyPriceUsd: '735001',
+      estimatedProtocolFeeUsd: '100000', estimatedVenueFeeUsd: '0', estimatedTotalFeeUsd: '100000',
+    } };
   };
   const result = await prepareBuy(venue, input, 0);
   assert.equal(result.state, 'unsigned');
+  assert.deepEqual(result.quote, {
+    orderCostMicroUsd: '4900000', maxPriceMicroUsd: '735001',
+    protocolFeeMicroUsd: '100000', venueFeeMicroUsd: '0', totalFeeMicroUsd: '100000',
+  });
   assert.deepEqual(calls.map(([path]) => path), ['/markets/POLY-123', '/trading-status', '/orders']);
   assert.equal(calls[2][1].depositAmount, '5000001');
   assert.equal(calls[2][1].isYes, false);

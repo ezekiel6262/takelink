@@ -600,12 +600,28 @@ async function render() {
           if (request !== orderRevision) return;
           orderReview.textContent = prepared.side.toUpperCase() + ' · ' + prepared.amount + ' USDC deposit'
             + (prepared.estimatedContracts ? ' · ' + prepared.estimatedContracts + ' estimated contracts' : '')
-            + ' · fees unavailable in this review. Unsigned and unsubmitted.';
+            + ' · unsigned';
+          const quote = prepared.quote ?? {};
+          const costs = node('dl', '', orderReview);
+          for (const [label, value] of [
+            ['Quoted order cost', quote.orderCostMicroUsd],
+            ['Maximum price per contract', quote.maxPriceMicroUsd],
+            ['Estimated protocol fee', quote.protocolFeeMicroUsd],
+            ['Estimated venue fee', quote.venueFeeMicroUsd],
+            ['Estimated total trading fee', quote.totalFeeMicroUsd],
+          ]) {
+            node('dt', label, costs);
+            const amount = value == null ? 'Unavailable' : new Intl.NumberFormat('en-US', {
+              style: 'currency', currency: 'USD', maximumFractionDigits: 6,
+            }).format(BigInt(value) / 1000000n + '.' + (BigInt(value) % 1000000n).toString().padStart(6, '0'));
+            node('dd', amount, costs);
+          }
+          node('p', 'Solana network fees are separate. Prepare a fresh review after 30 seconds.', orderReview);
           if (prepared.orderPubkey) {
             const link = node('a', 'Open order in Portfolio', node('span', ' ', orderReview));
             link.href = '#portfolio?' + new URLSearchParams({ order: prepared.orderPubkey });
           }
-          if (walletSubmission) {
+          if (walletSubmission && quote.totalFeeMicroUsd != null) {
             const approve = node('button', 'Review and approve in Phantom', orderReview, 'btn dark');
             approve.type = 'button';
             approve.onclick = async () => {
@@ -625,6 +641,8 @@ async function render() {
               } catch (error) { node('p', error.message, orderReview); }
               finally { preparing = false; updatePrepare(); }
             };
+          } else if (walletSubmission) {
+            node('p', 'Prepare again to get a total trading fee estimate before signing.', orderReview);
           }
         } catch (error) { if (request === orderRevision) orderReview.textContent = error.message; }
         finally { preparing = false; updatePrepare(); }

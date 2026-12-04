@@ -5,6 +5,10 @@ function fail(status, message) {
   throw Object.assign(new Error(message), { status });
 }
 
+function microUsd(value) {
+  return typeof value === 'string' && /^\d{1,18}$/.test(value) ? value : null;
+}
+
 export async function prepareBuy(venue, input, now = Date.now()) {
   const { marketId, ownerPubkey, side, amount } = input;
   if (typeof marketId !== 'string' || !/^[\w-]{1,100}$/.test(marketId)
@@ -24,14 +28,22 @@ export async function prepareBuy(venue, input, now = Date.now()) {
     ownerPubkey, marketId, isYes: side === 'yes', isBuy: true,
     depositAmount: String(deposit), depositMint: usdc,
   });
+  const signers = result.requiredSigners ?? result.order?.requiredSigners;
   if (typeof result.transaction !== 'string' || !result.transaction
       || !publicKey.test(result.order?.orderPubkey ?? '')
-      || !result.order?.requiredSigners?.includes(ownerPubkey)) fail(502, 'Jupiter returned an incomplete unsigned order.');
+      || !Array.isArray(signers) || !signers.includes(ownerPubkey)) fail(502, 'Jupiter returned an incomplete unsigned order.');
   return {
     state: 'unsigned', side, amount, marketId, transaction: result.transaction,
     reviewExpiresAt: now + 30_000,
     expiresAtBlockHeight: result.txMeta?.lastValidBlockHeight ?? null,
     orderPubkey: result.order.orderPubkey,
     estimatedContracts: result.order.contractsDecimal ?? null,
+    quote: {
+      orderCostMicroUsd: microUsd(result.order.orderCostUsd),
+      maxPriceMicroUsd: microUsd(result.order.maxBuyPriceUsd),
+      protocolFeeMicroUsd: microUsd(result.order.estimatedProtocolFeeUsd),
+      venueFeeMicroUsd: microUsd(result.order.estimatedVenueFeeUsd),
+      totalFeeMicroUsd: microUsd(result.order.estimatedTotalFeeUsd),
+    },
   };
 }
