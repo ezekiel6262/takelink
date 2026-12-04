@@ -229,6 +229,7 @@ async function render() {
     else link.removeAttribute('aria-current');
   });
   view.replaceChildren();
+  view.classList.remove('market-layout');
   if (page === 'home') return renderTicker();
   const intro = node('div', '', view, 'intro');
   const title = discover ? 'What did you read today?' :
@@ -428,6 +429,7 @@ async function render() {
         };
       });
       const review = node('section', '', view, 'work-panel trade-ticket');
+      view.classList.add('market-layout');
       node('h2', 'Buy review', review);
       node('p', 'Choose a side and check its latest indicative price.', review);
       const preview = node('p', '', review);

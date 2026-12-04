@@ -16,7 +16,8 @@ const frontend = new Map([
   ['/', ['index.html', 'text/html']],
   ['/pencils.css', ['pencils.css', 'text/css']],
   ['/takelink.css', ['takelink.css', 'text/css']],
-  ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
+  ['/favicon.svg', ['takelink-butter-icon.svg', 'image/svg+xml']],
+  ['/takelink-butter-icon.svg', ['takelink-butter-icon.svg', 'image/svg+xml']],
   ['/wallet-browser.mjs', ['wallet-browser.mjs', 'text/javascript']],
   ['/frontend.mjs', ['frontend.mjs', 'text/javascript']],
 ]);
