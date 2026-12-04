@@ -437,10 +437,54 @@ async function render() {
         const positions = response.data ?? response.positions ?? response;
         if (!Array.isArray(positions)) throw new Error('Position data is unavailable.');
         if (!positions.length) node('p', 'No positions found.', result);
+        const capabilities = positions.length ? await api('/health').catch(() => ({})) : {};
         for (const position of positions) {
-          if (position.marketId) marketLink(position, result);
+          const card = node('article', '', result, 'work-panel');
+          if (position.marketId) marketLink(position, card);
           node('p', [position.isYes === true ? 'YES' : position.isYes === false ? 'NO' : null,
-            position.contractsDecimal].filter(Boolean).join(' · '), result);
+            position.contractsDecimal].filter(Boolean).join(' · '), card);
+          if (position.claimed) node('p', 'Payout claimed', card);
+          const action = position.claimable === true && !position.claimed ? 'claim' : 'sell';
+          if (!position.pubkey || position.claimed || !capabilities.orderPreparation) continue;
+          const prepare = node('button', action === 'claim' ? 'Review claim' : 'Review full sale', card, 'btn ghost');
+          prepare.type = 'button';
+          const review = node('div', '', card);
+          review.setAttribute('role', 'status');
+          prepare.onclick = async () => {
+            prepare.disabled = true;
+            review.textContent = 'Checking position with Jupiter…';
+            try {
+              await ensureSession();
+              const prepared = await api('/positions/prepare', 'POST', {
+                action, positionPubkey: position.pubkey, ownerPubkey: owner.trim(),
+              });
+              const payout = prepared.payoutMicroUsd;
+              const details = action === 'claim' && /^\d+$/.test(payout ?? '')
+                ? 'Estimated payout: $' + (Number(payout) / 1e6).toFixed(2) + '. '
+                : action === 'sell' && prepared.contracts ? 'Full position: ' + prepared.contracts + ' contracts. ' : '';
+              review.textContent = details + 'Unsigned transaction prepared. '
+                + (capabilities.walletSubmission ? 'Review in Phantom before authorizing.' : 'Live signing is disabled.');
+              if (!capabilities.walletSubmission) return;
+              const approve = node('button', 'Review in Phantom', review, 'btn dark');
+              approve.type = 'button';
+              approve.onclick = async () => {
+                approve.disabled = true;
+                prepare.disabled = true;
+                try {
+                  const { submitPreparedOrder } = await import('/wallet-browser.mjs');
+                  const signature = await submitPreparedOrder(window.phantom?.solana, prepared, owner.trim());
+                  review.textContent = 'Submitted to Solana. Refresh positions after confirmation.';
+                  const receipt = node('a', 'View transaction', node('p', '', review));
+                  receipt.href = 'https://solscan.io/tx/' + signature;
+                  if (prepared.orderPubkey) {
+                    const status = node('a', 'Track sell order', node('p', '', review));
+                    status.href = '#portfolio?' + new URLSearchParams({ order: prepared.orderPubkey, signature });
+                  }
+                } catch (error) { node('p', error.message, review); }
+              };
+            } catch (error) { review.textContent = error.message; }
+            finally { prepare.disabled = false; }
+          };
         }
       });
       const walletActions = node('div', '', holdings, 'portfolio-wallet-actions');

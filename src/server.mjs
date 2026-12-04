@@ -7,6 +7,7 @@ import { matchMarkets } from './matching.mjs';
 import { createVenue } from './venue.mjs';
 import { parseTake } from './parse-take.mjs';
 import { prepareBuy } from './prepare-buy.mjs';
+import { preparePosition } from './prepare-position.mjs';
 import { reviewedMarkets } from './reviewed-markets.mjs';
 
 const fields = ['entity', 'event', 'windowStart', 'cutoff', 'threshold',
@@ -198,6 +199,11 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         if (!process.env.JUPITER_API_KEY) throw problem(503, 'Order preparation is awaiting Jupiter credentials.');
         await session(req);
         return send(200, await prepareBuy(venue, await body(req)));
+      }
+      if (route === 'POST /api/positions/prepare') {
+        if (!process.env.JUPITER_API_KEY || readOnly) throw problem(503, 'Position preparation is unavailable.');
+        await session(req);
+        return send(200, await preparePosition(venue, await body(req)));
       }
       if (req.method === 'GET' && parts.length === 4 && parts[1] === 'orders' && parts[2] === 'status') {
         const orderPubkey = parts[3];
