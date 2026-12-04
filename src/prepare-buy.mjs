@@ -29,6 +29,7 @@ export async function prepareBuy(venue, input, now = Date.now()) {
       || !result.order?.requiredSigners?.includes(ownerPubkey)) fail(502, 'Jupiter returned an incomplete unsigned order.');
   return {
     state: 'unsigned', side, amount, marketId, transaction: result.transaction,
+    reviewExpiresAt: now + 30_000,
     expiresAtBlockHeight: result.txMeta?.lastValidBlockHeight ?? null,
     orderPubkey: result.order.orderPubkey,
     estimatedContracts: result.order.contractsDecimal ?? null,

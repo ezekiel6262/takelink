@@ -252,8 +252,7 @@ async function render() {
     } else if (page === 'discover') {
       node('p', 'Find a live question and compare its rules with your view.', intro);
       const workbench = node('div', '', intro, 'take-workbench');
-      const takeInput = form('Your take', 'Find a match', workbench, async (input, result) => {
-        const data = await api('/takes/analyze', 'POST', { input });
+      function renderMatch(data, result) {
         result.textContent = {
           direct: 'Direct match', related_only: 'Related markets',
           no_direct_match: 'No direct match in searched venues',
@@ -273,16 +272,49 @@ async function render() {
               : `Your take: ${expected ?? 'not applicable'} · Market: ${actual ?? 'not applicable'}`, terms);
           }
         }
-        if (data.missing?.length) {
-          const refine = node('button', 'Refine your take', result, 'btn ghost sm');
-          refine.type = 'button';
-          refine.onclick = () => takeInput.focus();
-        }
         if (data.unverifiedCandidates?.length) {
           node('h2', 'Unverified candidates', result);
           data.unverifiedCandidates.forEach((item) => marketLink(item, result));
         }
-        if (!data.direct?.length) requestMarket(result, data.claim);
+        if (!data.direct?.length) {
+          const correction = node('details', '', result, 'work-panel');
+          node('summary', 'Correct the interpreted question', correction);
+          const edit = node('form', '', correction, 'field');
+          const inputs = {};
+          const labels = { entity: 'Entity', event: 'Event', cutoff: 'Cutoff', threshold: 'Threshold',
+            comparator: 'Comparator', unit: 'Unit', measurementSource: 'Measurement source',
+            resolutionSource: 'Resolution source', winningCondition: 'What makes YES win?' };
+          for (const [key, caption] of Object.entries(labels)) {
+            const input = node('input', '', node('label', caption, edit));
+            input.required = key === 'entity' || key === 'event';
+            input.maxLength = 500;
+            input.value = data.claim?.[key] ?? '';
+            inputs[key] = input;
+          }
+          const button = node('button', 'Search with corrected terms', edit, 'btn dark');
+          const status = node('p', '', edit);
+          status.setAttribute('role', 'status');
+          edit.onsubmit = async (event) => {
+            event.preventDefault();
+            const claim = { ...data.claim };
+            for (const [key, input] of Object.entries(inputs)) {
+              const value = input.value.trim();
+              if (value) claim[key] = value;
+              else if (claim[key] !== null) delete claim[key];
+            }
+            button.disabled = true;
+            status.textContent = 'Checking market rules…';
+            try {
+              const compared = await api('/takes/analyze', 'POST', { claim });
+              renderMatch({ ...compared, claim }, result);
+            } catch (error) { status.textContent = error.message; }
+            finally { button.disabled = false; }
+          };
+          requestMarket(result, data.claim);
+        }
+      }
+      const takeInput = form('Your take', 'Find a match', workbench, async (input, result) => {
+        renderMatch(await api('/takes/analyze', 'POST', { input }), result);
       });
       takeInput.placeholder = 'BTC will touch $150k by 2027-12-31';
       const examples = node('div', '', workbench, 'example-takes');
@@ -316,10 +348,16 @@ async function render() {
           link.rel = 'noopener noreferrer';
         }
       });
-      const pending = new URLSearchParams(page.split('?')[1]).get('order');
+      const trackingParams = new URLSearchParams(page.split('?')[1]);
+      const pending = trackingParams.get('order');
       if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pending ?? '')) {
         orderInput.value = pending;
-        node('p', 'This ID came from an unsigned order. Check its status after submitting it.', panel);
+        const signature = trackingParams.get('signature');
+        if (/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(signature ?? '')) {
+          const link = node('a', 'View submitted transaction', node('p', '', panel));
+          link.href = 'https://solscan.io/tx/' + signature;
+          orderInput.form.requestSubmit();
+        } else node('p', 'This ID came from an unsigned order. Check its status after submitting it.', panel);
       }
       const portfolioWallet = form('Public Solana wallet address', 'Load positions', intro, async (owner, result) => {
         const response = await api('/portfolio?' + new URLSearchParams({ owner }));
@@ -415,14 +453,16 @@ async function render() {
       const orderReview = node('p', '', review);
       orderReview.setAttribute('role', 'status');
       let preparationAvailable = false;
+      let walletSubmission = false;
       let preparing = false;
       let orderRevision = 0;
       const updatePrepare = () => { prepare.disabled = !preparationAvailable || !selectedSide || preparing; };
       if (market.status !== 'open') orderReview.textContent = 'This market is closed to new orders.';
       else api('/health').then((health) => {
         preparationAvailable = health.orderPreparation === true;
+        walletSubmission = health.walletSubmission === true;
         updatePrepare();
-        orderReview.textContent = preparationAvailable ? 'Wallet signing is unavailable in this build.'
+        orderReview.textContent = preparationAvailable ? (walletSubmission ? '' : 'Wallet signing is disabled.')
           : 'Order preparation is unavailable until Jupiter credentials are configured.';
       }).catch(() => { orderReview.textContent = 'Order preparation availability could not be checked.'; });
       trade.addEventListener('input', () => { orderRevision++; if (preparationAvailable) orderReview.textContent = ''; });
@@ -444,6 +484,27 @@ async function render() {
           if (prepared.orderPubkey) {
             const link = node('a', 'Open order in Portfolio', node('span', ' ', orderReview));
             link.href = '#portfolio?' + new URLSearchParams({ order: prepared.orderPubkey });
+          }
+          if (walletSubmission) {
+            const approve = node('button', 'Review and approve in Phantom', orderReview, 'btn dark');
+            approve.type = 'button';
+            approve.onclick = async () => {
+              if (request !== orderRevision) return;
+              approve.disabled = true;
+              preparing = true;
+              updatePrepare();
+              try {
+                const { submitPreparedOrder } = await import('/wallet-browser.mjs');
+                if (request !== orderRevision) throw new Error('Order details changed. Prepare a fresh order.');
+                const signature = await submitPreparedOrder(window.phantom?.solana, prepared, order.ownerPubkey);
+                orderReview.textContent = 'Submitted to Solana. Fill unconfirmed.';
+                const receipt = node('a', 'View transaction', node('p', '', orderReview));
+                receipt.href = 'https://solscan.io/tx/' + signature;
+                const tracking = node('a', 'Track fill in Portfolio', node('p', '', orderReview));
+                tracking.href = '#portfolio?' + new URLSearchParams({ order: prepared.orderPubkey, signature });
+              } catch (error) { node('p', error.message, orderReview); }
+              finally { preparing = false; updatePrepare(); }
+            };
           }
         } catch (error) { if (request === orderRevision) orderReview.textContent = error.message; }
         finally { preparing = false; updatePrepare(); }

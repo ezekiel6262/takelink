@@ -4,6 +4,7 @@
 *.sqlite
 *.sqlite-*
 node_modules/
+public/wallet-browser.mjs
 .vercel/
 work/
 outputs/

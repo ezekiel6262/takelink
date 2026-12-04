@@ -17,6 +17,7 @@ const frontend = new Map([
   ['/pencils.css', ['pencils.css', 'text/css']],
   ['/takelink.css', ['takelink.css', 'text/css']],
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
+  ['/wallet-browser.mjs', ['wallet-browser.mjs', 'text/javascript']],
   ['/frontend.mjs', ['frontend.mjs', 'text/javascript']],
 ]);
 
@@ -146,6 +147,7 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       if (parts[0] !== 'api') return send(404, { error: 'Route not found.' });
       const route = req.method + ' ' + url.pathname;
       if (route === 'GET /api/health') return send(200, { status: 'ok', execution: 'disabled', readOnly,
+        walletSubmission: process.env.TAKELINK_ENABLE_WALLET_SUBMISSION === 'true' && Boolean(process.env.JUPITER_API_KEY) && !readOnly,
         orderPreparation: Boolean(process.env.JUPITER_API_KEY) && !readOnly });
       if (route === 'POST /api/orders/prepare') {
         if (!process.env.JUPITER_API_KEY) throw problem(503, 'Order preparation is awaiting Jupiter credentials.');
