@@ -356,6 +356,20 @@ async function render() {
           node('small', 'REQUESTED', card, 'eyebrow');
           node('h3', item.question, card);
           if (item.cutoff) node('p', 'Cutoff · ' + new Date(item.cutoff).toLocaleString(), card);
+          if (item.listingReviewedAt) {
+            node('p', item.listingInterest ? 'Listing update · market reviewed' : 'Market reviewed', card);
+            const open = node('button', 'Check and open listing', card, 'btn dark');
+            const listingStatus = node('p', '', card);
+            listingStatus.setAttribute('role', 'status');
+            open.onclick = async () => {
+              open.disabled = true;
+              try {
+                const listing = await api('/requests/' + encodeURIComponent(item.id) + '/listing');
+                location.hash = '#market/' + encodeURIComponent(listing.marketId);
+              } catch (error) { listingStatus.textContent = error.message; }
+              finally { open.disabled = false; }
+            };
+          }
           const interest = node('button', '', card, 'btn ghost');
           interest.type = 'button';
           const status = node('p', '', card);
@@ -363,7 +377,7 @@ async function render() {
           const refresh = () => {
             interest.textContent = item.listingInterest ? 'Remove listing interest' : 'Record listing interest';
             status.textContent = item.listingInterest
-              ? 'Interest recorded. Notifications are not available yet.' : '';
+              ? 'Listing updates appear here. Email notifications are unavailable.' : '';
           };
           refresh();
           interest.onclick = async () => {

@@ -78,6 +78,10 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       PRIMARY KEY (request_id, session_id)
     );
     CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner TEXT, data TEXT);
+    CREATE TABLE IF NOT EXISTS request_listings (
+      request_id TEXT PRIMARY KEY REFERENCES requests(id), market_id TEXT NOT NULL,
+      reviewed_rules TEXT NOT NULL, reviewed_at TEXT NOT NULL
+    );
   `;
   db?.exec(schema);
   let ready;
@@ -96,6 +100,23 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
     const token = req.headers.authorization?.match(/^Bearer ([a-f0-9-]{36})$/)?.[1];
     if (!token || !await get('SELECT id FROM sessions WHERE id = ?', token)) throw problem(401, 'A session is required.');
     return token;
+  }
+
+  function requireOperator(req) {
+    const secret = process.env.TAKELINK_OPERATOR_TOKEN;
+    if (!secret || req.headers.authorization !== 'Bearer ' + secret) throw problem(401, 'Operator access is required.');
+  }
+
+  async function openListing(marketId) {
+    const result = await venue('/markets/' + encodeURIComponent(marketId));
+    const market = result.data ?? result;
+    const cutoff = typeof market.closeTime === 'number' ? market.closeTime * 1000 : Date.parse(market.closeTime);
+    const rules = [market.rulesPrimary, market.rulesSecondary].filter(Boolean).join('\n\n') || market.metadata?.rules;
+    if (market.marketId !== marketId || market.status !== 'open' || !Number.isFinite(cutoff)
+      || cutoff <= Date.now() || typeof rules !== 'string' || !rules.trim()) {
+      throw problem(409, 'The venue could not confirm an open market with readable rules.');
+    }
+    return rules;
   }
 
   async function search(query) {
@@ -239,12 +260,25 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       }
       if (route === 'GET /api/requests') {
         const owner = await session(req);
-        const requests = await all(`SELECT requests.id, requests.question, requests.terms, interests.opted_in
+        const requests = await all(`SELECT requests.id, requests.question, requests.terms, interests.opted_in, request_listings.reviewed_at
           FROM interests JOIN requests ON requests.id = interests.request_id
+          LEFT JOIN request_listings ON request_listings.request_id = requests.id
           WHERE interests.session_id = ? ORDER BY requests.question, requests.id LIMIT 100`, owner);
-        return send(200, requests.map(({ id, question, terms, opted_in }) => ({
+        return send(200, requests.map(({ id, question, terms, opted_in, reviewed_at }) => ({
           id, question, cutoff: JSON.parse(terms).cutoff, listingInterest: Number(opted_in) === 1,
+          listingReviewedAt: reviewed_at ?? null,
         })));
+      }
+      if (req.method === 'GET' && parts.length === 4 && parts[1] === 'requests' && parts[3] === 'listing') {
+        const owner = await session(req);
+        const listing = await get(`SELECT request_listings.market_id, request_listings.reviewed_rules
+          FROM interests JOIN request_listings ON request_listings.request_id = interests.request_id
+          WHERE interests.request_id = ? AND interests.session_id = ?`, parts[2], owner);
+        if (!listing) throw problem(404, 'No reviewed listing found for this request.');
+        if (await openListing(listing.market_id) !== listing.reviewed_rules) {
+          throw problem(409, 'Market rules changed after review. The listing needs a new review.');
+        }
+        return send(200, { marketId: listing.market_id });
       }
       if (req.method === 'PATCH' && parts.length === 3 && parts[1] === 'requests') {
         const owner = await session(req);
@@ -277,9 +311,28 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
           id, owner, Number(input.notify === true));
         return send(200, { id, status: 'requested', optInRecorded: input.notify === true, coverage: analysis.coverage });
       }
+      if (req.method === 'PUT' && parts.length === 5 && parts[1] === 'internal'
+        && parts[2] === 'requests' && parts[4] === 'listing') {
+        requireOperator(req);
+        const requestId = parts[3];
+        if (!await get('SELECT id FROM requests WHERE id = ?', requestId)) throw problem(404, 'Market request not found.');
+        const input = await body(req);
+        const marketId = string(input.marketId, 'market ID', 100);
+        if (!/^[\w-]+$/.test(marketId) || input.confirmTermsMatch !== true
+            || typeof input.reviewedRules !== 'string' || !input.reviewedRules.trim()) {
+          throw problem(400, 'Provide the market ID, reviewed venue rules, and confirmation that the terms match.');
+        }
+        const rules = await openListing(marketId);
+        if (rules !== input.reviewedRules) throw problem(409, 'Live venue rules differ from the reviewed copy.');
+        const reviewedAt = new Date().toISOString();
+        await run(`INSERT INTO request_listings VALUES (?, ?, ?, ?)
+          ON CONFLICT(request_id) DO UPDATE SET market_id = excluded.market_id,
+          reviewed_rules = excluded.reviewed_rules, reviewed_at = excluded.reviewed_at`,
+        requestId, marketId, rules, reviewedAt);
+        return send(200, { requestId, marketId, reviewedAt });
+      }
       if (route === 'GET /api/internal/request-counts') {
-        const secret = process.env.TAKELINK_OPERATOR_TOKEN;
-        if (!secret || req.headers.authorization !== 'Bearer ' + secret) throw problem(401, 'Operator access is required.');
+        requireOperator(req);
         const report = await all(`SELECT requests.id, requests.question, requests.terms, COUNT(*) AS sessions, SUM(interests.opted_in) AS "notificationOptIns"
           FROM requests JOIN interests ON interests.request_id = requests.id
           GROUP BY requests.id, requests.question, requests.terms ORDER BY SUM(interests.opted_in) DESC, requests.id LIMIT 100`);

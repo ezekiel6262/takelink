@@ -22,6 +22,8 @@ Vercel serves the browser app and Node API. Production uses Neon Postgres via `D
 
 ## Scope today
 
-Production supports discovery, market rules and indicative prices, Watchlist, public share links, request capture, Phantom address autofill, unsigned buy preparation, and Portfolio lookup. Direct matching uses reviewed rules. General public-link extraction, on-chain buy verification, selling, claims, and listing notifications are pending.
+An operator can attach a reviewed listing using an authenticated `PUT /api/internal/requests/:id/listing` with `marketId`, the exact venue `reviewedRules`, and `confirmTermsMatch: true` after comparing the request terms. Configure `TAKELINK_OPERATOR_TOKEN` as a server secret. Watchlist shows the update in-app and rechecks live rules before opening the listing.
+
+Production supports discovery, market rules and indicative prices, Watchlist, public share links, request capture, Phantom address autofill, unsigned buy preparation, and Portfolio lookup. Direct matching uses reviewed rules. General public-link extraction, on-chain buy verification, selling, claims, and out-of-app listing notifications are pending.
 
 Hackathon positioning: Trading with a Consumer entry point for Solana prediction markets. The app uses Jupiter for market inventory and order construction and Phantom for user authorization. Matching, saved markets, sharing, and requests are handled off-chain.

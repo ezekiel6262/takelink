@@ -29,6 +29,8 @@ test('matches reviewed rules and isolates session data at the HTTP boundary', { 
     });
     return { status: response.status, data: await response.json() };
   };
+  const previousOperatorToken = process.env.TAKELINK_OPERATOR_TOKEN;
+  process.env.TAKELINK_OPERATOR_TOKEN = 'local-operator-test';
   try {
     const { data: { token } } = await call('/sessions', 'POST');
     const { data: { token: other } } = await call('/sessions', 'POST');
@@ -53,6 +55,16 @@ test('matches reviewed rules and isolates session data at the HTTP boundary', { 
     const ownRequests = await call('/requests', 'GET', undefined, token);
     assert.equal(ownRequests.data[0].question, request.question);
     assert.deepEqual((await call('/requests', 'GET', undefined, other)).data, []);
+    const attach = '/internal/requests/' + a.data.id + '/listing';
+    const lookup = '/requests/' + a.data.id + '/listing';
+    const listing = { marketId: 'm1', reviewedRules: 'amended', confirmTermsMatch: true };
+    assert.equal((await call(attach, 'PUT', listing, token)).status, 401);
+    assert.equal((await call(attach, 'PUT', { ...listing, reviewedRules: 'old rules' }, 'local-operator-test')).status, 409);
+    assert.equal((await call(attach, 'PUT', listing, 'local-operator-test')).status, 200);
+    assert.equal((await call(lookup, 'GET', undefined, other)).status, 404);
+    assert.deepEqual((await call(lookup, 'GET', undefined, token)).data, { marketId: 'm1' });
+    market.metadata.rules = 'changed after review';
+    assert.equal((await call(lookup, 'GET', undefined, token)).status, 409);
     assert.equal((await call('/requests/' + a.data.id, 'PATCH', { listingInterest: false }, other)).status, 404);
     assert.deepEqual((await call('/requests/' + a.data.id, 'PATCH', { listingInterest: false }, token)).data,
       { listingInterest: false });
@@ -69,6 +81,8 @@ test('matches reviewed rules and isolates session data at the HTTP boundary', { 
     await call(path, 'DELETE', undefined, token);
     assert.equal((await call(path)).status, 404);
   } finally {
+    if (previousOperatorToken === undefined) delete process.env.TAKELINK_OPERATOR_TOKEN;
+    else process.env.TAKELINK_OPERATOR_TOKEN = previousOperatorToken;
     await new Promise((resolve) => app.close(resolve));
   }
 });
