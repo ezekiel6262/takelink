@@ -21,12 +21,49 @@ function node(tag, value, parent, className) {
   return el;
 }
 
-async function save(id) {
+async function ensureSession() {
   if (!session) {
     session = (await api('/sessions', 'POST')).token;
     localStorage.setItem('takelink-session', session);
   }
+}
+
+async function save(id) {
+  await ensureSession();
   await api('/watchlist/' + encodeURIComponent(id), 'PUT');
+}
+
+function requestMarket(parent, claim) {
+  const details = node('details', '', parent, 'work-panel');
+  node('summary', 'Request a market', details);
+  const request = node('form', '', details, 'field');
+  const inputs = {};
+  for (const [key, label] of [['question', 'Public market question'], ['entity', 'Entity'],
+    ['event', 'Event'], ['cutoff', 'Cutoff with time zone'],
+    ['winningCondition', 'What makes YES win?'], ['resolutionSource', 'Proposed resolution source']]) {
+    const field = node('label', label, request);
+    const input = node('input', '', field);
+    input.required = true;
+    input.maxLength = 500;
+    input.value = key === 'question' || key === 'cutoff' ? '' : claim?.[key] ?? '';
+    if (key === 'cutoff') input.placeholder = '2027-12-31T23:59:59Z';
+    inputs[key] = input;
+  }
+  node('p', 'Write a question you’re comfortable sharing with a market operator. Listing is subject to operator review.', request);
+  const button = node('button', 'Submit request', request, 'btn dark');
+  const message = node('p', '', request);
+  message.setAttribute('role', 'status');
+  request.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    const { question, ...terms } = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value.trim()]));
+    try {
+      await ensureSession();
+      await api('/requests', 'POST', { question, claim: { ...claim, ...terms } });
+      message.textContent = 'Market request recorded.';
+    } catch (error) { message.textContent = error.message; }
+    finally { button.disabled = false; }
+  });
 }
 
 function marketLink(item, parent) {
@@ -43,7 +80,7 @@ function form(label, buttonText, parent, action) {
   const input = node('input', '', caption);
   input.required = true;
   const button = node('button', buttonText, box, 'btn dark');
-  const result = node('div', '', box, 'work-result');
+  const result = node('div', '', parent, 'work-result');
   result.setAttribute('aria-live', 'polite');
   box.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -60,6 +97,7 @@ function form(label, buttonText, parent, action) {
 async function render() {
   const current = ++revision;
   const page = location.hash.slice(1) || 'home';
+  document.body.dataset.screen = page.split('/')[0];
   document.querySelector('#landing').hidden = page !== 'home';
   document.querySelector('#appshell').hidden = page === 'home';
   document.querySelector('#mobile-nav').hidden = page === 'home';
@@ -120,6 +158,7 @@ async function render() {
           node('h2', 'Unverified candidates', result);
           data.unverifiedCandidates.forEach((item) => marketLink(item, result));
         }
+        if (!data.direct?.length) requestMarket(result, data.claim);
       });
       takeInput.placeholder = 'BTC will touch $150k by 2027-12-31';
       const examples = node('div', '', workbench, 'example-takes');
@@ -210,6 +249,10 @@ addEventListener('hashchange', () => {
     return render();
   }
   curtain.className = '';
+  if (location.hash.startsWith('#market/')) {
+    window.scrollTo(0, 0);
+    return render();
+  }
   void curtain.offsetWidth;
   curtain.className = 'in';
   routeTimers = [

@@ -1,20 +1,24 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TakeLink</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap">
-<link rel="stylesheet" href="/pencils.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/takelink.css">
 <body>
 <div id="landing">
   <header class="lnav"><a class="brand" href="#home"><i class="linkmark" aria-hidden="true"></i><span class="wm">TakeLink</span></a>
-    <div class="lnav-r"><a class="btn ghost sm" href="#docs">Docs</a><a class="btn dark sm" href="#discover">Open the app</a></div></header>
+    <nav aria-label="Main"><a href="#discover">Discover</a><a href="#watchlist">Watchlist</a><a href="#portfolio">Portfolio</a><a href="#docs">Docs</a></nav><a class="btn dark sm" href="#discover">Open app</a></header>
   <section class="lsec hero"><div class="txt">
-    <h1><span class="ln"><span class="pen">Start with a take.</span></span><span class="ln"><span>Find its market.</span></span></h1>
-    <p class="lead">Find the live prediction market that expresses your view. Compare the terms before you choose a side.</p>
+    <span class="venue-label">● Live market data from Jupiter</span>
+    <h1>Every take is a trade <em>waiting to be found.</em></h1>
+    <p class="lead">Start with a view in your own words. TakeLink finds relevant prediction markets and shows exactly what makes YES or NO win.</p>
     <div class="ctas"><a class="btn dark lg" href="#discover">Find a market</a><a class="btn ghost lg" href="#how-it-works" id="how-link">See how it works</a></div>
-  </div><div class="take-diagram" aria-hidden="true"><span>“BTC touches $150k”</span><i></i><span>Contract · Rules · Cutoff</span></div></section>
+  </div><div class="hero-pair">
+    <article class="paper-note"><small>YOUR TAKE</small><p>“Bitcoin touches $150k this year.”</p></article>
+    <div class="match-wire"><span>RELATED MARKET</span></div>
+    <article class="hero-market"><small>ILLUSTRATIVE MARKET</small><p>Will BTC close above $150k at year-end?</p><div class="outcomes"><span>YES</span><span>NO</span></div></article>
+  </div></section>
   <section class="home-section" id="how-it-works">
     <h2>From a take to a contract</h2>
     <div class="home-grid">
@@ -30,14 +34,12 @@
   <footer class="home-section home-footer"><a class="brand" href="#home"><i class="linkmark" aria-hidden="true"></i>TakeLink</a><a href="#docs">Documentation</a><a href="#discover">Discover</a></footer>
 </div>
 <div id="appshell" hidden>
-  <aside class="sidebar">
+  <header class="sidebar">
     <a class="brand" href="#discover"><i class="linkmark" aria-hidden="true"></i><span class="wm">TakeLink</span></a>
     <nav class="snav"><a href="#discover">Discover</a><a href="#watchlist">Watchlist</a><a href="#portfolio">Portfolio</a><a href="#docs">Docs</a></nav>
-    <a class="btn dark block" href="#discover">+ New take</a>
-    <a class="sabout" href="#home">About TakeLink</a>
-  </aside>
-  <div class="app"><header class="top"><a class="brand" href="#discover"><i class="linkmark" aria-hidden="true"></i><span class="wm">TakeLink</span></a></header><main id="view"></main></div>
-  <aside class="rail"><div class="rh">Match quality</div><p>Compare the event, cutoff, and resolution rules before acting on a market.</p></aside>
+    <a class="btn dark block" href="#home">Home</a>
+  </header>
+  <div class="app"><main id="view"></main></div>
 </div>
 <nav class="nav" id="mobile-nav" aria-label="Main" hidden><div class="nav-in"><a href="#discover">Discover</a><a href="#watchlist">Watchlist</a><a href="#portfolio">Portfolio</a><a href="#docs">Docs</a></div></nav>
 <div id="curtain" aria-hidden="true"><div class="cw"><i class="linkmark"></i>TakeLink</div><div class="transition-line"></div></div>
