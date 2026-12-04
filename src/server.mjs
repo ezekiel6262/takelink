@@ -237,6 +237,13 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(owner)) throw problem(400, 'Provide a Solana wallet address.');
         return send(200, await venue('/positions?' + new URLSearchParams({ ownerPubkey: owner })));
       }
+      if (route === 'GET /api/requests') {
+        const owner = await session(req);
+        const requests = await all(`SELECT requests.id, requests.question, requests.terms
+          FROM interests JOIN requests ON requests.id = interests.request_id
+          WHERE interests.session_id = ? ORDER BY requests.question, requests.id LIMIT 100`, owner);
+        return send(200, requests.map(({ id, question, terms }) => ({ id, question, cutoff: JSON.parse(terms).cutoff })));
+      }
       if (route === 'POST /api/requests') {
         const owner = await session(req);
         const input = await body(req);

@@ -321,6 +321,7 @@ a.browse-row:hover,a.browse-row:focus-visible { background:var(--soft) }
 .market-share .work-result>p { flex-basis:100%;margin:0 }
 .market-share .work-result>p:empty { display:none }
 .portfolio-card .stacked-form { display:flex }
+.watchlist-tabs { margin:18px 0 0 }
 @media(max-width:720px) {
   .portfolio-grid { grid-template-columns:minmax(0,1fr);gap:18px }
   [data-theme="butter"] .browse-topics { flex-wrap:nowrap;overflow-x:auto }

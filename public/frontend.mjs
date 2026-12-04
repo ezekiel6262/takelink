@@ -63,6 +63,8 @@ function requestMarket(parent, claim) {
       await ensureSession();
       await api('/requests', 'POST', { question, claim: { ...claim, ...terms } });
       message.textContent = 'Market request recorded.';
+      const link = node('a', 'View my requests', node('span', ' ', message));
+      link.href = '#watchlist?tab=requests';
     } catch (error) { message.textContent = error.message; }
     finally { button.disabled = false; }
   });
@@ -233,7 +235,7 @@ async function render() {
   if (page === 'home') return renderTicker();
   const intro = node('div', '', view, 'intro');
   const title = discover ? 'What did you read today?' :
-    page === 'watchlist' ? 'Watchlist' : page.split('?')[0] === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
+    page.split('?')[0] === 'watchlist' ? 'Watchlist' : page.split('?')[0] === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
       page.startsWith('share/') ? 'Shared market' : 'Market';
   node('h1', title, intro);
   const panel = node('section', '', view, 'work-panel');
@@ -334,11 +336,28 @@ async function render() {
       }
       browseMarkets(panel);
       if (new URLSearchParams(page.split('?')[1]).has('browse')) panel.scrollIntoView({ block: 'start' });
-    } else if (page === 'watchlist') {
-      const items = session ? await api('/watchlist') : [];
+    } else if (page.split('?')[0] === 'watchlist') {
+      const requests = new URLSearchParams(page.split('?')[1]).get('tab') === 'requests';
+      const tabs = node('nav', '', intro, 'browse-topics watchlist-tabs');
+      tabs.setAttribute('aria-label', 'Watchlist views');
+      for (const [label, href, selected] of [['Saved markets', '#watchlist', !requests],
+        ['My requests', '#watchlist?tab=requests', requests]]) {
+        const link = node('a', label, tabs, selected ? 'btn dark' : 'btn ghost');
+        link.href = href;
+        if (selected) link.setAttribute('aria-current', 'page');
+      }
+      const items = session ? await api(requests ? '/requests' : '/watchlist') : [];
       if (current !== revision) return;
-      if (!items.length) node('p', 'No saved markets yet.', panel);
-      items.forEach((item) => marketLink(item, panel));
+      if (!items.length) node('p', requests ? 'No market requests yet.' : 'No saved markets yet.', panel);
+      if (requests) {
+        const cards = node('div', '', panel, 'home-grid');
+        for (const item of items) {
+          const card = node('article', '', cards);
+          node('small', 'REQUESTED', card, 'eyebrow');
+          node('h3', item.question, card);
+          if (item.cutoff) node('p', 'Cutoff · ' + new Date(item.cutoff).toLocaleString(), card);
+        }
+      } else items.forEach((item) => marketLink(item, panel));
     } else if (page.split('?')[0] === 'portfolio') {
       node('p', 'Look up positions by wallet or check the fill status of an order.', intro);
       const portfolioGrid = node('div', '', view, 'portfolio-grid');
