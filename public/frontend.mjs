@@ -113,7 +113,8 @@ function browseMarkets(panel) {
         row.href = '#market/' + encodeURIComponent(market.marketId);
         const label = node('span', '', row);
         const title = market.title ?? market.marketId;
-        node('strong', eventTitle && eventTitle !== title ? eventTitle + ' · ' + title : title, label);
+        node('strong', eventTitle ?? title, label);
+        if (eventTitle && eventTitle !== title) node('span', title, label, 'browse-outcome');
         node('small', [event.category, market.provider, 'Jupiter'].filter(Boolean).join(' · '), label);
         const price = market.pricing?.buyYesPriceUsd;
         node('span', '—', row, 'browse-history');
@@ -195,8 +196,11 @@ async function render() {
   document.querySelector('#landing').hidden = page !== 'home';
   document.querySelector('#appshell').hidden = page === 'home';
   document.querySelector('#mobile-nav').hidden = page === 'home';
-  document.querySelectorAll('.snav a, .nav a').forEach((link) => {
-    link.classList.toggle('on', link.hash === '#' + page);
+  document.querySelectorAll('.app-links a, .nav a').forEach((link) => {
+    const active = link.hash === '#' + (page.startsWith('market/') ? 'discover' : page);
+    link.classList.toggle('on', active);
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
   });
   view.replaceChildren();
   if (page === 'home') return renderTicker();
