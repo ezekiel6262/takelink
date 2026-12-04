@@ -169,6 +169,31 @@ async function renderTicker() {
   } catch { ticker.textContent = 'Live prices are temporarily unavailable.'; }
 }
 
+function connectPhantom(parent, input) {
+  const button = node('button', 'Connect Phantom', parent, 'btn ghost');
+  button.type = 'button';
+  const status = node('p', '', parent);
+  status.setAttribute('role', 'status');
+  button.onclick = async () => {
+    const wallet = window.phantom?.solana;
+    if (!wallet?.isPhantom) {
+      status.textContent = 'Open TakeLink in a browser with Phantom, or enter a public address.';
+      return;
+    }
+    button.disabled = true;
+    try {
+      const { publicKey } = await wallet.connect();
+      const address = publicKey?.toBase58();
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address ?? '')) throw new Error('Invalid wallet address');
+      input.value = address;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      status.textContent = 'Public address added from Phantom.';
+    } catch {
+      status.textContent = 'Phantom did not connect. You can retry or enter a public address.';
+    } finally { button.disabled = false; }
+  };
+}
+
 function form(label, buttonText, parent, action) {
   const box = node('form', '', parent, 'work-panel field');
   const caption = node('label', label, box);
@@ -197,7 +222,7 @@ async function render() {
   document.querySelector('#appshell').hidden = page === 'home';
   document.querySelector('#mobile-nav').hidden = page === 'home';
   document.querySelectorAll('.app-links a, .nav a').forEach((link) => {
-    const active = link.hash === '#' + (page.startsWith('market/') ? 'discover' : page);
+    const active = link.hash === '#' + (page.startsWith('market/') ? 'discover' : page.split('?')[0]);
     link.classList.toggle('on', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -206,7 +231,7 @@ async function render() {
   if (page === 'home') return renderTicker();
   const intro = node('div', '', view, 'intro');
   const title = page === 'discover' ? 'Find the market behind your take.' :
-    page === 'watchlist' ? 'Watchlist' : page === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
+    page === 'watchlist' ? 'Watchlist' : page.split('?')[0] === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
       page.startsWith('share/') ? 'Shared market' : 'Market';
   node('h1', title, intro);
   const panel = node('section', '', view, 'work-panel');
@@ -271,10 +296,10 @@ async function render() {
       if (current !== revision) return;
       if (!items.length) node('p', 'No saved markets yet.', panel);
       items.forEach((item) => marketLink(item, panel));
-    } else if (page === 'portfolio') {
+    } else if (page.split('?')[0] === 'portfolio') {
       node('h2', 'Track a Jupiter order', panel);
       node('p', 'Use the order account address. A confirmed transaction can still be waiting for a fill.', panel);
-      form('Order account address', 'Check status', panel, async (address, result) => {
+      const orderInput = form('Order account address', 'Check status', panel, async (address, result) => {
         await ensureSession();
         const order = await api('/orders/status/' + encodeURIComponent(address.trim()));
         result.textContent = {
@@ -291,7 +316,12 @@ async function render() {
           link.rel = 'noopener noreferrer';
         }
       });
-      form('Public Solana wallet address', 'Load positions', intro, async (owner, result) => {
+      const pending = new URLSearchParams(page.split('?')[1]).get('order');
+      if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pending ?? '')) {
+        orderInput.value = pending;
+        node('p', 'This ID came from an unsigned order. Check its status after submitting it.', panel);
+      }
+      const portfolioWallet = form('Public Solana wallet address', 'Load positions', intro, async (owner, result) => {
         const response = await api('/portfolio?' + new URLSearchParams({ owner }));
         result.replaceChildren();
         const positions = response.data ?? response.positions ?? response;
@@ -303,6 +333,7 @@ async function render() {
             position.contractsDecimal].filter(Boolean).join(' · '), result);
         }
       });
+      connectPhantom(intro, portfolioWallet);
     } else if (page.startsWith('share/')) {
       const data = await api('/shares/' + encodeURIComponent(decodeURIComponent(page.slice(6))));
       if (current !== revision) return;
@@ -378,6 +409,7 @@ async function render() {
       owner.pattern = '[1-9A-HJ-NP-Za-km-z]{32,44}';
       owner.autocomplete = 'off';
       owner.spellcheck = false;
+      connectPhantom(trade, owner);
       const prepare = node('button', 'Prepare unsigned order', trade, 'btn dark');
       prepare.disabled = true;
       const orderReview = node('p', '', review);
@@ -409,6 +441,10 @@ async function render() {
           orderReview.textContent = prepared.side.toUpperCase() + ' · ' + prepared.amount + ' USDC deposit'
             + (prepared.estimatedContracts ? ' · ' + prepared.estimatedContracts + ' estimated contracts' : '')
             + ' · fees unavailable in this review. Unsigned and unsubmitted.';
+          if (prepared.orderPubkey) {
+            const link = node('a', 'Open order in Portfolio', node('span', ' ', orderReview));
+            link.href = '#portfolio?' + new URLSearchParams({ order: prepared.orderPubkey });
+          }
         } catch (error) { if (request === orderRevision) orderReview.textContent = error.message; }
         finally { preparing = false; updatePrepare(); }
       });
