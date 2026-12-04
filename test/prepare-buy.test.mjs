@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prepareBuy } from '../src/prepare-buy.mjs';
+import { createApp } from '../src/server.mjs';
+import { once } from 'node:events';
 
 test('prepares a NO order in exact USDC units and stops on invalid inputs', async () => {
   const ownerPubkey = '11111111111111111111111111111111';
@@ -22,4 +24,31 @@ test('prepares a NO order in exact USDC units and stops on invalid inputs', asyn
   assert.equal(calls.length, 0);
   await assert.rejects(prepareBuy(venue, input, 2000), { status: 409 });
   assert.equal(calls.length, 1);
+});
+
+test('order status lookup preserves a partial fill and omits unrelated venue fields', async () => {
+  const previous = process.env.JUPITER_API_KEY;
+  process.env.JUPITER_API_KEY = 'simulated';
+  const orderPubkey = '11111111111111111111111111111111';
+  const app = createApp({ venue: async (path) => {
+    assert.equal(path, '/orders/status/' + orderPubkey);
+    return { orderPubkey, status: 'partiallyfilled', latestSignature: null, history: [] };
+  } });
+  try {
+    app.listen(0, '127.0.0.1');
+    await once(app, 'listening');
+    const base = 'http://127.0.0.1:' + app.address().port + '/api';
+    const endpoint = base + '/orders/status/' + orderPubkey;
+    const noSession = await fetch(endpoint);
+    assert.equal(noSession.status, 401);
+    const session = await fetch(base + '/sessions', { method: 'POST' });
+    const { token } = await session.json();
+    const response = await fetch(endpoint, { headers: { Authorization: 'Bearer ' + token } });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: 'partiallyfilled', latestSignature: null });
+  } finally {
+    if (previous === undefined) delete process.env.JUPITER_API_KEY;
+    else process.env.JUPITER_API_KEY = previous;
+    await new Promise((resolve) => app.close(resolve));
+  }
 });

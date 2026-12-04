@@ -152,6 +152,16 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         await session(req);
         return send(200, await prepareBuy(venue, await body(req)));
       }
+      if (req.method === 'GET' && parts.length === 4 && parts[1] === 'orders' && parts[2] === 'status') {
+        const orderPubkey = parts[3];
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(orderPubkey)) throw problem(400, 'Enter a valid Solana order account address.');
+        if (!process.env.JUPITER_API_KEY) throw problem(503, 'Order tracking is awaiting Jupiter credentials.');
+        await session(req);
+        const result = await venue('/orders/status/' + orderPubkey);
+        const order = result.data ?? result;
+        if (order.orderPubkey !== orderPubkey || typeof order.status !== 'string') throw problem(502, 'Jupiter returned an unexpected order status.');
+        return send(200, { status: order.status, latestSignature: order.latestSignature ?? null });
+      }
       if (readOnly && (['sessions', 'watchlist', 'requests', 'shares', 'internal'].includes(parts[1]))) {
         return send(503, { error: 'Saved data is unavailable in this preview.' });
       }

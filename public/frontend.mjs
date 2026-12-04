@@ -272,6 +272,25 @@ async function render() {
       if (!items.length) node('p', 'No saved markets yet.', panel);
       items.forEach((item) => marketLink(item, panel));
     } else if (page === 'portfolio') {
+      node('h2', 'Track a Jupiter order', panel);
+      node('p', 'Use the order account address. A confirmed transaction can still be waiting for a fill.', panel);
+      form('Order account address', 'Check status', panel, async (address, result) => {
+        await ensureSession();
+        const order = await api('/orders/status/' + encodeURIComponent(address.trim()));
+        result.textContent = {
+          created: 'Order created · awaiting fill',
+          pending: 'Pending · fill unconfirmed',
+          partiallyfilled: 'Partially filled',
+          filled: 'Filled',
+          failed: 'Order failed',
+          cancelled: 'Order cancelled',
+        }[order.status.toLowerCase()] ?? 'Unrecognized order status.';
+        if (/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(order.latestSignature ?? '')) {
+          const link = node('a', 'View latest transaction', node('p', '', result));
+          link.href = 'https://solscan.io/tx/' + order.latestSignature;
+          link.rel = 'noopener noreferrer';
+        }
+      });
       form('Public Solana wallet address', 'Load positions', intro, async (owner, result) => {
         const response = await api('/portfolio?' + new URLSearchParams({ owner }));
         result.replaceChildren();
