@@ -102,7 +102,16 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
     const result = await venue('/events/search?' + new URLSearchParams({ query }));
     const events = result.data ?? result;
     if (!Array.isArray(events)) throw problem(502, 'Unexpected Jupiter search response.');
-    return events;
+    const missing = events.filter((event) => event.eventId && !event.markets?.length).slice(0, 4);
+    if (!missing.length) return events;
+    const fetched = await Promise.allSettled(missing.map(async (event) => {
+      const response = await venue('/events/' + encodeURIComponent(event.eventId) + '/markets?start=0&end=20');
+      const markets = response.data ?? response;
+      if (!Array.isArray(markets)) throw problem(502, 'Unexpected Jupiter event market response.');
+      return [event.eventId, markets];
+    }));
+    const hydrated = new Map(fetched.filter((result) => result.status === 'fulfilled').map((result) => result.value));
+    return events.map((event) => hydrated.has(event.eventId) ? { ...event, markets: hydrated.get(event.eventId) } : event);
   }
 
   async function analyze(claim, searchText = claim.entity) {
