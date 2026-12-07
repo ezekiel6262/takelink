@@ -1,11 +1,13 @@
 export function postTopics(text) {
   const clean = text.replace(/https?:\/\/\S+|@[\w]+/g, ' ');
   const symbols = [...clean.matchAll(/\$([A-Z][A-Z0-9]{1,11})\b/g)].map((match) => match[1]);
-  const names = [...clean.matchAll(/\b(?:[A-Z]{3,8}|[A-Z][a-z]+[A-Z][a-z]+|Murmur(?: Exchange)?)\b/g)]
-    .map((match) => match[0]).filter((name) => !/^(YES|NOT|THE|USD|USDC|UTC|NFT|CEO)$/.test(name));
+  const named = [...clean.matchAll(/\b(?:nicknamed|named|called|dubbed)\s+[‘’“”'"]?([A-Z][\p{L}\p{N}-]{2,})/gu)]
+    .map((match) => match[1]);
+  const names = [...clean.matchAll(/\b(?:[A-Z]{3,8}(?:-\d+)?|[A-Z][a-z]+[A-Z][a-z]+|Murmur(?: Exchange)?)\b/g)]
+    .map((match) => match[0]).filter((name) => !/^(BREAKING|UPDATE|URGENT|EXCLUSIVE|YES|NOT|THE|USD|USDC|UTC|NFT|CEO)$/.test(name));
   const aliases = { NVIDIA: 'NVIDIA', NVDA: 'NVIDIA', Sandisk: 'SanDisk', SNDK: 'SanDisk',
     Murmur: 'Murmur Exchange' };
-  return [...new Set([...symbols, ...names].map((name) => aliases[name] ?? name))].slice(0, 4);
+  return [...new Set([...named, ...symbols, ...names].map((name) => aliases[name] ?? name))].slice(0, 4);
 }
 
 export async function readTakeLink(input, fetcher = fetch) {
