@@ -240,7 +240,8 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
           const parsed = parseTake(source.text);
           if (parsed.claim) return send(200, { ...await analyze(parsed.claim), ...parsed, source });
           const words = source.text.match(/[\p{L}\p{N}]+/gu) ?? [];
-          const terms = words.filter((word) => word.length > 2 && !/^(the|and|that|this|will|with|from|have|what|about|think|could|would|should|for|are)$/i.test(word)).slice(0, 4).join(' ').slice(0, 120);
+          const ticker = words.find((word) => /^[A-Z]{3,7}$/.test(word) && !/^(YES|NOT|THE|USD|USDC)$/.test(word));
+          const terms = ticker ?? words.filter((word) => word.length > 2 && !/^(the|and|that|this|will|with|from|have|what|about|think|could|would|should|for|are)$/i.test(word)).slice(0, 4).join(' ').slice(0, 120);
           if (terms) return send(200, { ...await analyze({}, terms), source, outcome: 'search_incomplete' });
         }
         if (source && input.searchTerms === undefined) {

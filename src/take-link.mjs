@@ -6,9 +6,9 @@ export async function readTakeLink(input, fetcher = fetch) {
   const host = url.hostname.replace(/^www\./, '');
   const post = /^\/(?:[\w]+\/status|i\/web\/status)\/(\d+)\/?$/.exec(url.pathname);
   if (post && ['x.com', 'twitter.com'].includes(host)) {
-    const query = new URLSearchParams({ url: 'https://twitter.com' + url.pathname, omit_script: 'true' });
+    const query = new URLSearchParams({ url: 'https://x.com' + url.pathname, omit_script: 'true' });
     try {
-      const response = await fetcher('https://publish.twitter.com/oembed?' + query,
+      const response = await fetcher('https://publish.x.com/oembed?' + query,
         { redirect: 'error', signal: AbortSignal.timeout(3500) });
       if (response.ok) {
         const { html } = await response.json();
