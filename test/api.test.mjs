@@ -35,7 +35,7 @@ test('matches reviewed rules and isolates session data at the HTTP boundary', { 
     const { data: { token } } = await call('/sessions', 'POST');
     const { data: { token: other } } = await call('/sessions', 'POST');
     assert.equal((await call('/takes/analyze', 'POST', { claim })).data.outcome, 'direct');
-    assert.ok(venueCalls.includes('/events/search?query=btc'));
+    assert.deepEqual(venueCalls, ['/markets/m1']);
     const broad = (await call('/takes/analyze', 'POST', { input: 'A private excerpt', searchTerms: 'Manchester City' })).data;
     assert.equal(broad.outcome, 'search_incomplete');
     assert.equal(broad.direct.length, 0);

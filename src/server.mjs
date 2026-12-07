@@ -144,13 +144,38 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
   }
 
   async function analyze(claim, searchText = claim.entity) {
+    const coverage = { complete: false, venues: ['jupiter'], searchedAt: new Date().toISOString() };
+    function toCandidate(market, eventTitle) {
+      const reviewed = verifiedRules.get(market.marketId);
+      const rules = [market.rulesPrimary, market.rulesSecondary].filter(Boolean).join('\n\n') || market.metadata?.rules;
+      const closesAt = typeof market.closeTime === 'number'
+        ? new Date(market.closeTime * 1000).toJSON() : market.closeTime;
+      const rulesVerified = Boolean(reviewed && typeof rules === 'string' && (reviewed.ruleHash
+        ? market.title === reviewed.title && Date.parse(closesAt) === Date.parse(reviewed.closesAt)
+          && createHash('sha256').update(rules).digest('hex') === reviewed.ruleHash
+        : reviewed.rules === rules));
+      return { id: market.marketId, title: market.title, status: market.status, eventTitle,
+        closesAt, proposition: rulesVerified ? reviewed.proposition : {}, rulesVerified, pricing: market.pricing };
+    }
+    const lookup = async (id) => {
+      const response = await venue('/markets/' + encodeURIComponent(id));
+      return response.data ?? response;
+    };
     const reviewedIds = [...verifiedRules].filter(([, record]) => record.proposition.entity === claim.entity
       && (!record.closesAt || Date.parse(record.closesAt) > Date.now()))
       .sort(([, a], [, b]) => Number(b.proposition.cutoff === claim.cutoff) - Number(a.proposition.cutoff === claim.cutoff))
       .slice(0, 3);
+    const exact = reviewedIds.find(([, record]) => fields.every((field) => claim[field] === record.proposition[field]));
+    let first;
+    if (exact) {
+      try {
+        first = await lookup(exact[0]);
+        const result = matchMarkets(claim, [toCandidate(first)], coverage);
+        if (result.direct.length) return { ...result, unverifiedCandidates: [] };
+      } catch {}
+    }
     const [venueSearch, ...lookups] = await Promise.allSettled([search(searchText), ...reviewedIds.map(async ([id]) => {
-      const response = await venue('/markets/' + encodeURIComponent(id));
-      return response.data ?? response;
+      return first?.marketId === id ? first : lookup(id);
     })]);
     const details = lookups.filter((entry) => entry.status === 'fulfilled').map((entry) => entry.value);
     if (venueSearch.status === 'rejected' && !details.length) throw venueSearch.reason;
@@ -168,26 +193,9 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         seen.add(market.marketId);
         return true;
       })
-      .map((market) => {
-        const reviewed = verifiedRules.get(market.marketId);
-        const rules = [market.rulesPrimary, market.rulesSecondary].filter(Boolean).join('\n\n') || market.metadata?.rules;
-        const closesAt = typeof market.closeTime === 'number'
-          ? new Date(market.closeTime * 1000).toJSON() : market.closeTime;
-        const rulesVerified = Boolean(reviewed && typeof rules === 'string' && (reviewed.ruleHash
-          ? market.title === reviewed.title && Date.parse(closesAt) === Date.parse(reviewed.closesAt)
-            && createHash('sha256').update(rules).digest('hex') === reviewed.ruleHash
-          : reviewed.rules === rules));
-        return {
-          id: market.marketId, title: market.title, status: market.status,
-          eventTitle: titles.get(market.marketId),
-          closesAt,
-          proposition: rulesVerified ? reviewed.proposition : {},
-          rulesVerified,
-          pricing: market.pricing,
-        };
-      });
+      .map((market) => toCandidate(market, titles.get(market.marketId)));
     return {
-      ...matchMarkets(claim, markets, { complete: false, venues: ['jupiter'], searchedAt: new Date().toISOString() }),
+      ...matchMarkets(claim, markets, coverage),
       unverifiedCandidates: markets.filter((market) => !market.rulesVerified && market.status === 'open'
         && Date.parse(market.closesAt) > Date.now()).slice(0, 20),
     };
