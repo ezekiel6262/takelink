@@ -261,7 +261,7 @@ async function render() {
           direct: 'Direct match', related_only: 'Related markets',
           no_direct_match: 'No direct match in searched venues',
           search_incomplete: data.related?.length ? 'Related market found · search coverage incomplete' : 'Search coverage incomplete',
-          needs_clarification: data.message,
+          needs_clarification: data.message ?? (data.source?.kind === 'unavailable' ? 'Couldn’t read this link' : 'Review the take'),
         }[data.outcome] ?? data.outcome;
         for (const candidate of [...(data.direct ?? []), ...(data.related ?? [])]) {
           marketLink(candidate.market, result);
@@ -277,7 +277,7 @@ async function render() {
           }
         }
         if (data.unverifiedCandidates?.length) {
-          node('h2', 'Unverified candidates', result);
+          node('h2', data.source?.kind === 'post' ? 'Possibly related markets' : 'Unverified candidates', result);
           data.unverifiedCandidates.forEach((item) => marketLink({
             ...item, title: [item.eventTitle, item.title].filter((part, index, list) => part && list.indexOf(part) === index).join(' · '),
           }, result));
@@ -287,16 +287,18 @@ async function render() {
             const { kind, text } = data.source;
             node('p', kind === 'post' ? 'Review the take from this public X post.'
               : kind === 'url_title' ? 'This suggestion comes from the link address. Edit it to reflect the actual take.'
-              : 'Paste the relevant excerpt or write the prediction you want to find.', result);
+              : 'Paste the post text or summarize its prediction to search for markets.', result);
             const excerpt = form('Take from the link', 'Check the take', result, async (input, checked) => {
               renderMatch(await api('/takes/analyze', 'POST', { input }), checked);
             });
             excerpt.value = text ?? '';
           }
+          if (!data.source) {
           node('p', 'Only the search phrase you approve below goes to Jupiter.', result);
           form('Public search phrase (e.g. Manchester City)', 'Find candidate markets', result, async (searchTerms, candidates) => {
             renderMatch(await api('/takes/analyze', 'POST', { input: searchTerms, searchTerms }), candidates);
           });
+          }
         }
         if (!data.direct?.length) {
           const correction = node('details', '', result, 'work-panel');
