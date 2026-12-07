@@ -57,6 +57,35 @@ function requestMarket(parent, claim, topics = []) {
     };
     if (prompts[key]) input.placeholder = prompts[key];
     inputs[key] = input;
+    if (key === 'question') {
+      const hint = node('small', '', field);
+      const updateCount = () => {
+        const words = input.value.trim().match(/\S+/g)?.length ?? 0;
+        hint.textContent = words + ' words · ' + input.value.length
+          + '/500 characters. Aim for 20 words or fewer. Put detailed criteria in the rules.';
+      };
+      input.addEventListener('input', updateCount);
+      updateCount();
+      const reframe = node('button', 'Help reframe', request, 'btn ghost');
+      reframe.type = 'button';
+      const help = node('p', '', request);
+      help.setAttribute('role', 'status');
+      reframe.onclick = () => {
+        const original = input.value.trim();
+        const shorter = original.replace(/^(?:what (?:do you|does everyone) think[,:]?\s*|(?:i wonder|does anyone know|the question is)\s+(?:if|whether)\s+)/i, '')
+          .replace(/\bprior to\b/gi, 'before')
+          .replace(/\bon or before\b/gi, 'by')
+          .replace(/\s+/g, ' ').trim();
+        if (shorter && shorter !== original && /^(will|will the|does|did|can|is|are|has|have)\b/i.test(shorter)) {
+          input.value = shorter[0].toUpperCase() + shorter.slice(1);
+          updateCount();
+          help.textContent = 'Review the shorter wording before continuing.';
+        } else {
+          help.textContent = 'Try “Will [subject] reach [measurable outcome] by [date]?” Keep the threshold and deadline in the question.';
+        }
+        input.focus();
+      };
+    }
   }
   if (suggestions) {
     const cutoff = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10) + 'T23:59:59Z';
@@ -92,6 +121,7 @@ function requestMarket(parent, claim, topics = []) {
       use.type = 'button';
       use.onclick = () => {
         for (const [key, value] of Object.entries(idea)) inputs[key].value = value;
+        inputs.question.dispatchEvent(new Event('input'));
         inputs.question.focus();
       };
     }
