@@ -391,11 +391,6 @@ async function render() {
         renderMatch(await api('/takes/analyze', 'POST', { input }), result);
       });
       takeInput.placeholder = 'Paste a public link, excerpt, or idea';
-      const examples = node('div', '', workbench, 'example-takes');
-      for (const example of ['BTC will touch $150k', 'Jon Ossoff wins and accepts the 2028 Democratic presidential nomination', 'Jon Ossoff wins the 2028 presidential election']) {
-        const button = node('button', example, examples);
-        button.onclick = () => { takeInput.value = example; takeInput.focus(); };
-      }
       browseMarkets(panel);
       if (new URLSearchParams(page.split('?')[1]).has('browse')) panel.scrollIntoView({ block: 'start' });
     } else if (page.split('?')[0] === 'watchlist') {
