@@ -354,7 +354,7 @@ async function render() {
         result.textContent = {
           direct: 'Direct match', related_only: 'Related markets',
           no_direct_match: 'No direct match in searched venues',
-          topic_search: 'Explore markets about this post',
+          topic_search: 'Explore markets about this source',
           search_incomplete: data.related?.length ? 'Related markets found. No exact match verified.' : 'No exact match verified in this search',
           needs_clarification: data.message ?? (data.source?.kind === 'unavailable' ? 'Couldn’t read this link' : 'Review the take'),
         }[data.outcome] ?? data.outcome;
@@ -388,6 +388,7 @@ async function render() {
           if (data.source) {
             const { kind, text } = data.source;
             node('p', kind === 'post' ? 'Review the take from this public X post.'
+              : kind === 'article' ? 'Review the text extracted from this article.'
               : kind === 'url_title' ? 'This suggestion comes from the link address. Edit it to reflect the actual take.'
               : 'Paste the post text or summarize its prediction to search for markets.', result);
             const excerpt = form('Take from the link', 'Check the take', result, async (input, checked) => {

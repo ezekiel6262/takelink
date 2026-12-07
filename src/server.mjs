@@ -258,7 +258,7 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         if (input.claim !== undefined) return send(200, await analyze(proposition(input.claim)));
         const value = string(input.input, 'take or excerpt', 8000);
         const source = await readTakeLink(value.trim());
-        if (source?.kind === 'post' && input.searchTerms === undefined) {
+        if (['post', 'article'].includes(source?.kind) && input.searchTerms === undefined) {
           const parsed = parseTake(source.text);
           if (parsed.claim) return send(200, { ...await analyze(parsed.claim), ...parsed, source });
           const words = source.text.match(/[\p{L}\p{N}]+/gu) ?? [];

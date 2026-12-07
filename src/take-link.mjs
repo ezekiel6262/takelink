@@ -1,3 +1,5 @@
+import { readPublicArticle } from './public-article.mjs';
+
 export function postTopics(text) {
   const clean = text.replace(/https?:\/\/\S+|@[\w]+/g, ' ');
   const symbols = [...clean.matchAll(/\$([A-Z][A-Z0-9]{1,11})\b/g)].map((match) => match[1]);
@@ -34,6 +36,8 @@ export async function readTakeLink(input, fetcher = fetch) {
     } catch {}
     return { kind: 'unavailable' };
   }
+  const article = await readPublicArticle(url);
+  if (article) return { kind: 'article', text: article };
   const segments = url.pathname.split('/').filter(Boolean);
   const comments = segments.indexOf('comments');
   const slug = host === 'reddit.com' && comments >= 0 ? segments[comments + 2] : segments.at(-1);
