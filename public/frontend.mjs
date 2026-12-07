@@ -35,9 +35,10 @@ async function save(id) {
   await api('/watchlist/' + encodeURIComponent(id), 'PUT');
 }
 
-function requestMarket(parent, claim) {
+function requestMarket(parent, claim, topics = []) {
   const details = node('details', '', parent, 'work-panel');
   node('summary', 'Request a market', details);
+  const suggestions = topics.length ? node('div', '', details, 'example-takes') : null;
   const request = node('form', '', details, 'field stacked-form');
   const inputs = {};
   for (const [key, label] of [['question', 'Public market question'], ['entity', 'Entity'],
@@ -50,6 +51,30 @@ function requestMarket(parent, claim) {
     input.value = key === 'question' || key === 'cutoff' ? '' : claim?.[key] ?? '';
     if (key === 'cutoff') input.placeholder = '2027-12-31T23:59:59Z';
     inputs[key] = input;
+  }
+  if (suggestions) {
+    const cutoff = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10) + 'T23:59:59Z';
+    const date = cutoff.slice(0, 10);
+    const ideas = topics.includes('NVIDIA') && topics.includes('SanDisk') ? [{
+      entity: 'NVIDIA and SanDisk', event: 'Relative stock performance',
+      question: 'Will NVIDIA outperform SanDisk by ' + date + '?', cutoff,
+      winningCondition: 'NVDA has a higher percentage return than SNDK, using split-adjusted closing prices for the last completed trading session before listing and before the UTC cutoff.',
+      resolutionSource: 'Nasdaq historical closing prices for NVDA and SNDK',
+    }] : [];
+    for (const topic of topics.slice(0, 3)) ideas.push({
+      entity: topic, event: 'Public announcement', cutoff,
+      question: 'Will ' + topic + ' announce a new product by ' + date + '?',
+      winningCondition: 'A new product is publicly announced by the UTC cutoff.',
+      resolutionSource: 'Official announcements from the project or company',
+    });
+    for (const idea of ideas) {
+      const use = node('button', idea.question, suggestions);
+      use.type = 'button';
+      use.onclick = () => {
+        for (const [key, value] of Object.entries(idea)) inputs[key].value = value;
+        inputs.question.focus();
+      };
+    }
   }
   node('p', 'Write a question you’re comfortable sharing with a market operator. Listing is subject to operator review.', request);
   const button = node('button', 'Submit request', request, 'btn dark');
@@ -260,9 +285,17 @@ async function render() {
         result.textContent = {
           direct: 'Direct match', related_only: 'Related markets',
           no_direct_match: 'No direct match in searched venues',
+          topic_search: 'Explore markets about this post',
           search_incomplete: data.related?.length ? 'Related market found · search coverage incomplete' : 'Search coverage incomplete',
           needs_clarification: data.message ?? (data.source?.kind === 'unavailable' ? 'Couldn’t read this link' : 'Review the take'),
         }[data.outcome] ?? data.outcome;
+        for (const group of data.topicResults ?? []) {
+          node('h3', group.topic, result);
+          if (!group.markets.length) node('p', group.unavailable ? 'Search temporarily unavailable.' : 'No related listing found in this search.', result);
+          for (const market of group.markets) marketLink({
+            ...market, title: [market.eventTitle, market.title].filter((part, index, list) => part && index === list.indexOf(part)).join(' · '),
+          }, result);
+        }
         for (const candidate of [...(data.direct ?? []), ...(data.related ?? [])]) {
           marketLink(candidate.market, result);
           if (!candidate.differences.length) continue;
@@ -334,7 +367,7 @@ async function render() {
             } catch (error) { status.textContent = error.message; }
             finally { button.disabled = false; }
           };
-          requestMarket(result, data.claim);
+          requestMarket(result, data.claim, data.topicResults?.map(({ topic }) => topic));
         }
       }
       const takeInput = form('Your take', 'Find a match', workbench, async (input, result) => {

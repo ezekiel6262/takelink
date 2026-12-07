@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { matchMarkets } from './matching.mjs';
 import { createVenue } from './venue.mjs';
 import { parseTake } from './parse-take.mjs';
-import { readTakeLink } from './take-link.mjs';
+import { postTopics, readTakeLink } from './take-link.mjs';
 import { prepareBuy } from './prepare-buy.mjs';
 import { preparePosition } from './prepare-position.mjs';
 import { reviewedMarkets } from './reviewed-markets.mjs';
@@ -240,9 +240,21 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
           const parsed = parseTake(source.text);
           if (parsed.claim) return send(200, { ...await analyze(parsed.claim), ...parsed, source });
           const words = source.text.match(/[\p{L}\p{N}]+/gu) ?? [];
-          const ticker = words.find((word) => /^[A-Z]{3,7}$/.test(word) && !/^(YES|NOT|THE|USD|USDC)$/.test(word));
-          const terms = ticker ?? words.filter((word) => word.length > 2 && !/^(the|and|that|this|will|with|from|have|what|about|think|could|would|should|for|are)$/i.test(word)).slice(0, 4).join(' ').slice(0, 120);
-          if (terms) return send(200, { ...await analyze({}, terms), source, outcome: 'search_incomplete' });
+          const phrase = words.filter((word) => word.length > 2 && !/^(the|and|that|this|will|with|from|have|what|about|think|could|would|should|for|are)$/i.test(word)).slice(0, 4).join(' ').slice(0, 120);
+          const topics = postTopics(source.text);
+          if (!topics.length && phrase) topics.push(phrase);
+          if (topics.length) {
+            const searches = await Promise.allSettled(topics.map((topic) => analyze({}, topic)));
+            const topicResults = topics.map((topic, index) => {
+              const result = searches[index];
+              const terms = topic.toLowerCase() === 'nvidia' ? ['nvidia', 'nvda']
+                : topic.toLowerCase() === 'sandisk' ? ['sandisk', 'sndk'] : [topic.toLowerCase()];
+              const markets = result.value?.unverifiedCandidates ?? [];
+              return { topic, unavailable: result.status === 'rejected', markets: markets.filter((market) =>
+                terms.some((term) => (market.title + ' ' + (market.eventTitle ?? '')).toLowerCase().includes(term))).slice(0, 6) };
+            });
+            return send(200, { source, outcome: 'topic_search', topicResults });
+          }
         }
         if (source && input.searchTerms === undefined) {
           return send(200, { outcome: 'needs_clarification', source });
