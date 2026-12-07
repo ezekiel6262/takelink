@@ -283,6 +283,16 @@ async function render() {
           }, result));
         }
         if (data.outcome === 'needs_clarification') {
+          if (data.source) {
+            const { kind, text } = data.source;
+            node('p', kind === 'post' ? 'Review the take from this public X post.'
+              : kind === 'url_title' ? 'This suggestion comes from the link address. Edit it to reflect the actual take.'
+              : 'Paste the relevant excerpt or write the prediction you want to find.', result);
+            const excerpt = form('Take from the link', 'Check the take', result, async (input, checked) => {
+              renderMatch(await api('/takes/analyze', 'POST', { input }), checked);
+            });
+            excerpt.value = text ?? '';
+          }
           node('p', 'Only the search phrase you approve below goes to Jupiter.', result);
           form('Public search phrase (e.g. Manchester City)', 'Find candidate markets', result, async (searchTerms, candidates) => {
             renderMatch(await api('/takes/analyze', 'POST', { input: searchTerms, searchTerms }), candidates);
@@ -328,7 +338,7 @@ async function render() {
       const takeInput = form('Your take', 'Find a match', workbench, async (input, result) => {
         renderMatch(await api('/takes/analyze', 'POST', { input }), result);
       });
-      takeInput.placeholder = 'BTC will touch $150k by 2027-12-31';
+      takeInput.placeholder = 'Paste a public link or type a prediction';
       const examples = node('div', '', workbench, 'example-takes');
       for (const example of ['BTC will touch $150k', 'Jon Ossoff wins and accepts the 2028 Democratic presidential nomination', 'Jon Ossoff wins the 2028 presidential election']) {
         const button = node('button', example, examples);

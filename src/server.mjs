@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { matchMarkets } from './matching.mjs';
 import { createVenue } from './venue.mjs';
 import { parseTake } from './parse-take.mjs';
+import { readTakeLink } from './take-link.mjs';
 import { prepareBuy } from './prepare-buy.mjs';
 import { preparePosition } from './prepare-position.mjs';
 import { reviewedMarkets } from './reviewed-markets.mjs';
@@ -234,6 +235,10 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         const input = await body(req);
         if (input.claim !== undefined) return send(200, await analyze(proposition(input.claim)));
         const value = string(input.input, 'take or excerpt', 8000);
+        const source = await readTakeLink(value.trim());
+        if (source && input.searchTerms === undefined) {
+          return send(200, { outcome: 'needs_clarification', source });
+        }
         const parsed = parseTake(value);
         if (!parsed.claim) {
           if (input.searchTerms !== undefined) {
