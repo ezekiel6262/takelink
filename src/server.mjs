@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { matchMarkets } from './matching.mjs';
 import { createVenue } from './venue.mjs';
 import { parseTake } from './parse-take.mjs';
-import { postTopics, readTakeLink } from './take-link.mjs';
+import { contentDrafts, postTopics, readTakeLink } from './take-link.mjs';
 import { prepareBuy } from './prepare-buy.mjs';
 import { preparePosition } from './prepare-position.mjs';
 import { reviewedMarkets } from './reviewed-markets.mjs';
@@ -275,7 +275,7 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
               return { topic, unavailable: result.status === 'rejected', markets: markets.filter((market) =>
                 terms.some((term) => (market.title + ' ' + (market.eventTitle ?? '')).toLowerCase().includes(term))).slice(0, 6) };
             });
-            return send(200, { source, outcome: 'topic_search', topicResults });
+            return send(200, { source, outcome: 'topic_search', topicResults, drafts: contentDrafts(source.text, topics) });
           }
         }
         if (source && input.searchTerms === undefined) {
@@ -288,8 +288,9 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
             const candidates = await analyze({}, terms);
             return send(200, { ...candidates, ...parsed, outcome: 'search_incomplete' });
           }
-          return send(200, { outcome: 'needs_clarification', ...parsed,
-            suggestedTopics: postTopics(value),
+          const suggestedTopics = postTopics(value);
+          return send(200, { outcome: 'needs_clarification', ...parsed, suggestedTopics,
+            drafts: contentDrafts(value, suggestedTopics),
             message: 'Edit the question or provide a short public search phrase to find candidate markets.' });
         }
         return send(200, { ...await analyze(parsed.claim), ...parsed });

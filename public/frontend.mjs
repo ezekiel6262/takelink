@@ -35,10 +35,10 @@ async function save(id) {
   await api('/watchlist/' + encodeURIComponent(id), 'PUT');
 }
 
-function requestMarket(parent, claim, topics = []) {
+function requestMarket(parent, claim, topics = [], drafts = []) {
   const details = node('details', '', parent, 'work-panel');
   node('summary', 'Request a market', details);
-  const suggestions = topics.length ? node('div', '', details, 'example-takes') : null;
+  const suggestions = topics.length || drafts.length ? node('div', '', details, 'example-takes') : null;
   const request = node('form', '', details, 'field stacked-form');
   const inputs = {};
   for (const [key, label] of [['question', 'Public market question'], ['entity', 'Entity'],
@@ -84,6 +84,7 @@ function requestMarket(parent, claim, topics = []) {
       winningCondition: 'CHIPS2 has a higher percentage change in USDC-denominated net asset value per token than the comparison index, measured at the same minutes at listing and at cutoff. Specify both Base contract addresses and the valuation method before listing. A tie resolves NO.',
       resolutionSource: 'Proposed: a historical index valuation feed covering both verified Base contracts',
     });
+    ideas.push(...drafts);
     if (!ideas.length) {
       node('p', 'Write one observable outcome. Set a deadline and name the public source that can confirm it.', suggestions);
     }
@@ -108,6 +109,12 @@ function requestMarket(parent, claim, topics = []) {
   request.addEventListener('submit', (event) => {
     event.preventDefault();
     const { question, ...terms } = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value.trim()]));
+    const incomplete = Object.values(inputs).find((input) => !input.value.trim() || /\[[^\]]+\]/.test(input.value));
+    if (incomplete) {
+      message.textContent = 'Replace the bracketed details before reviewing your request.';
+      incomplete.focus();
+      return;
+    }
     const isPublic = publish.checked;
     preview.replaceChildren();
     message.textContent = '';
@@ -361,9 +368,12 @@ async function render() {
         for (const group of data.topicResults ?? []) {
           node('h3', group.topic, result);
           if (!group.markets.length) node('p', group.unavailable ? 'Search temporarily unavailable.' : 'No related listing found in this search.', result);
-          for (const market of group.markets) marketLink({
-            ...market, title: [market.eventTitle, market.title].filter((part, index, list) => part && index === list.indexOf(part)).join(' · '),
-          }, result);
+          for (const market of group.markets) {
+            marketLink({
+              ...market, title: [market.eventTitle, market.title].filter((part, index, list) => part && index === list.indexOf(part)).join(' · '),
+            }, result);
+            node('small', 'The listing mentions ' + group.topic + '. Open it to check the deadline and what makes YES win.', result);
+          }
         }
         for (const candidate of [...(data.direct ?? []), ...(data.related ?? [])]) {
           marketLink(candidate.market, result);
@@ -448,7 +458,7 @@ async function render() {
             } catch (error) { status.textContent = error.message; }
             finally { button.disabled = false; }
           };
-          requestMarket(result, data.claim, data.topicResults?.map(({ topic }) => topic));
+          requestMarket(result, data.claim, data.topicResults?.map(({ topic }) => topic) ?? data.suggestedTopics, data.drafts);
           const prior = node('a', 'Search public requests for this topic', node('p', '', result));
           prior.href = '#requests?' + new URLSearchParams({ q: data.claim?.entity ?? data.topicResults?.[0]?.topic ?? '' });
         }
