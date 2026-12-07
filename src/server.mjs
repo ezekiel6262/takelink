@@ -329,14 +329,24 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       }
       if (route === 'GET /api/requests') {
         const owner = await session(req);
-        const requests = await all(`SELECT requests.id, requests.question, requests.terms, interests.opted_in, request_listings.reviewed_at
+        const requests = await all(`SELECT requests.id, requests.question, requests.terms, interests.opted_in, request_listings.reviewed_at, public_requests.request_id AS public_id
           FROM interests JOIN requests ON requests.id = interests.request_id
           LEFT JOIN request_listings ON request_listings.request_id = requests.id
+          LEFT JOIN public_requests ON public_requests.request_id = requests.id
           WHERE interests.session_id = ? ORDER BY requests.question, requests.id LIMIT 100`, owner);
-        return send(200, requests.map(({ id, question, terms, opted_in, reviewed_at }) => ({
-          id, question, cutoff: JSON.parse(terms).cutoff, listingInterest: Number(opted_in) === 1,
+        return send(200, requests.map(({ id, question, terms, opted_in, reviewed_at, public_id }) => ({
+          id, question, cutoff: JSON.parse(terms).cutoff, listingInterest: Number(opted_in) === 1, published: Boolean(public_id),
           listingReviewedAt: reviewed_at ?? null,
         })));
+      }
+      if (req.method === 'PUT' && parts[1] === 'requests' && parts[3] === 'publication' && parts.length === 4) {
+        const owner = await session(req);
+        const id = parts[2];
+        if (!await get('SELECT request_id FROM interests WHERE request_id = ? AND session_id = ?', id, owner)) {
+          throw problem(404, 'Market request not found.');
+        }
+        await run('INSERT INTO public_requests VALUES (?) ON CONFLICT DO NOTHING', id);
+        return send(200, { published: true });
       }
       if (req.method === 'GET' && parts.length === 4 && parts[1] === 'requests' && parts[3] === 'listing') {
         const owner = await session(req);

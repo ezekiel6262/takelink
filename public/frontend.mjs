@@ -465,6 +465,29 @@ async function render() {
               finally { open.disabled = false; }
             };
           }
+          const visibility = node('p', '', card);
+          const renderVisibility = () => {
+            visibility.textContent = item.published ? 'Public · ' : 'Private · ';
+            if (item.published) {
+              const link = node('a', 'View on Explore requests', visibility);
+              link.href = '#requests?' + new URLSearchParams({ q: item.question.slice(0, 120) });
+              return;
+            }
+            const publish = node('button', 'Publish question and rules', visibility, 'btn ghost');
+            publish.type = 'button';
+            publish.onclick = async () => {
+              publish.disabled = true;
+              try {
+                await api('/requests/' + item.id + '/publication', 'PUT');
+                item.published = true;
+                renderVisibility();
+              } catch (error) {
+                node('p', error.message, card);
+                publish.disabled = false;
+              }
+            };
+          };
+          renderVisibility();
           const interest = node('button', '', card, 'btn ghost');
           interest.type = 'button';
           const status = node('p', '', card);
