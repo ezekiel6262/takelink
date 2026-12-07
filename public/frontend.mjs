@@ -61,7 +61,24 @@ function requestMarket(parent, claim, topics = []) {
       winningCondition: 'NVDA has a higher percentage return than SNDK, using split-adjusted closing prices for the last completed trading session before listing and before the UTC cutoff.',
       resolutionSource: 'Nasdaq historical closing prices for NVDA and SNDK',
     }] : [];
-    for (const topic of topics.slice(0, 3)) ideas.push({
+    if (topics.includes('Murmur Exchange')) ideas.push({
+      entity: 'Murmur Exchange', event: 'Listed index count', cutoff,
+      question: 'Will Murmur list at least 25 active indexes by ' + date + '?',
+      winningCondition: 'At the cutoff, Murmur lists at least 25 distinct active indexes. Count each index once by its Base contract address. Exclude delisted indexes and test deployments.',
+      resolutionSource: 'Proposed: timestamped Murmur index directory with Base contract addresses',
+    });
+    if (topics.includes('CHIPS2')) ideas.push({
+      entity: 'CHIPS2', event: 'Holder count on Base', cutoff,
+      question: 'Will CHIPS2 have at least 500 holders on Base by ' + date + '?',
+      winningCondition: 'At the last finalized Base block at or before the cutoff, at least 500 distinct addresses have a positive CHIPS2 balance. Count addresses once and exclude the zero address. Confirm the CHIPS2 contract before listing.',
+      resolutionSource: 'Proposed: Base token balances for the verified CHIPS2 contract at the cutoff block',
+    }, {
+      entity: 'CHIPS2 and a comparison index', event: 'Relative index performance', cutoff,
+      question: 'Will CHIPS2 outperform the selected Murmur index by ' + date + '?',
+      winningCondition: 'CHIPS2 has a higher percentage change in USDC-denominated net asset value per token than the comparison index, measured at the same minutes at listing and at cutoff. Specify both Base contract addresses and the valuation method before listing. A tie resolves NO.',
+      resolutionSource: 'Proposed: a historical index valuation feed covering both verified Base contracts',
+    });
+    for (const topic of ideas.length ? [] : topics.slice(0, 3)) ideas.push({
       entity: topic, event: 'Public announcement', cutoff,
       question: 'Will ' + topic + ' announce a new product by ' + date + '?',
       winningCondition: 'A new product is publicly announced by the UTC cutoff.',
