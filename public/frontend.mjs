@@ -49,7 +49,13 @@ function requestMarket(parent, claim, topics = []) {
     input.required = true;
     input.maxLength = 500;
     input.value = key === 'question' || key === 'cutoff' ? '' : claim?.[key] ?? '';
-    if (key === 'cutoff') input.placeholder = '2027-12-31T23:59:59Z';
+    const prompts = {
+      question: 'Will [entity] reach [measurable outcome] by [date]?',
+      cutoff: '2027-12-31T23:59:59Z',
+      winningCondition: 'Specify the metric, threshold, and how to measure it',
+      resolutionSource: 'Name the public report, dataset, or official announcement',
+    };
+    if (prompts[key]) input.placeholder = prompts[key];
     inputs[key] = input;
   }
   if (suggestions) {
@@ -78,12 +84,9 @@ function requestMarket(parent, claim, topics = []) {
       winningCondition: 'CHIPS2 has a higher percentage change in USDC-denominated net asset value per token than the comparison index, measured at the same minutes at listing and at cutoff. Specify both Base contract addresses and the valuation method before listing. A tie resolves NO.',
       resolutionSource: 'Proposed: a historical index valuation feed covering both verified Base contracts',
     });
-    for (const topic of ideas.length ? [] : topics.slice(0, 3)) ideas.push({
-      entity: topic, event: 'Public announcement', cutoff,
-      question: 'Will ' + topic + ' announce a new product by ' + date + '?',
-      winningCondition: 'A new product is publicly announced by the UTC cutoff.',
-      resolutionSource: 'Official announcements from the project or company',
-    });
+    if (!ideas.length) {
+      node('p', 'Write one observable outcome. Set a deadline and name the public source that can confirm it.', suggestions);
+    }
     for (const idea of ideas) {
       const use = node('button', idea.question, suggestions);
       use.type = 'button';
