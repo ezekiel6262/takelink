@@ -47,10 +47,36 @@ reviewedMarkets.set('POLY-616902', { title: '0 (0 bps)', closesAt: fed.cutoff,
   ruleHash: 'd5fd02af7e03939d29bb8d9398514a5a29b1d4cba8aca47a3de5bdbba586e765', proposition: fed });
 reviewedQuestions.set('will the fed make zero rate cuts in 2026', fed);
 
+const nbaTeams = new Map();
+for (const [id, title, shorthand] of [
+  ['POLY-2243308', 'Philadelphia 76ers', '76ers'],
+  ['POLY-2243297', 'Boston Celtics', 'celtics'],
+]) {
+  const proposition = {
+    entity: title, event: 'NBA championship', cutoff: '2027-07-01T03:59:00Z',
+    windowStart: '2026–27 NBA season', threshold: null, comparator: null,
+    unit: null, measurementSource: null,
+    winningCondition: 'Named champion for 2026–27. Multiple champions use alphabetical order. Cancellation, postponement beyond cutoff, or no champion resolves Other.',
+    resolutionSource: 'Official NBA information or a consensus of credible reporting', jurisdiction: null,
+  };
+  reviewedMarkets.set(id, { title, closesAt: proposition.cutoff,
+    ruleHash: 'ce3efa01f29eac860f206862006d35de657ac51d1b82208674088dc39c250e18', proposition });
+  nbaTeams.set(shorthand, proposition);
+  nbaTeams.set(title.toLowerCase(), proposition);
+}
+
 export function parseReviewedTake(text) {
   const key = text.trim().toLowerCase().replace(/[$,]/g, '').replace(/[.!?]$/, '').replace(/\s+/g, ' ');
   const reviewed = reviewedQuestions.get(key);
   if (reviewed) return { claim: { ...reviewed }, missing: [] };
+  const nba = key.match(/^(?:(?:will|i think) )?(?:the )?(.+?) (?:will )?wins? the (?:2027 |2026[-–]27 )?(nba championship|eastern conference(?: championship)?)(?: (?:in 2027|this season))?$/);
+  const team = nba && nbaTeams.get(nba[1]);
+  if (team && /2027|2026[-–]27/.test(key)) {
+    if (nba[2] === 'nba championship') return { claim: { ...team }, missing: [] };
+    const { cutoff, resolutionSource, ...shared } = team;
+    return { claim: { ...shared, event: 'Eastern Conference championship',
+      winningCondition: 'Wins the Eastern Conference for 2026–27.' }, missing: ['cutoff', 'resolutionSource'] };
+  }
   if (/^(?:i think )?jon ossoff (?:will win and accept|wins and accepts) the 2028 democratic presidential nomination[.!?]?$/i.test(text)) {
     return { claim: { ...nomination }, missing: [] };
   }
