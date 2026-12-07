@@ -93,7 +93,10 @@ function requestMarket(parent, claim, topics = []) {
       };
     }
   }
-  node('p', 'Write a question you’re comfortable sharing with a market operator. Listing is subject to operator review.', request);
+  const visibility = node('label', '', request);
+  const publish = node('input', '', visibility);
+  publish.type = 'checkbox';
+  visibility.append(' Publish the question and rules on Explore requests');
   const button = node('button', 'Submit request', request, 'btn dark');
   const message = node('p', '', request);
   message.setAttribute('role', 'status');
@@ -103,7 +106,7 @@ function requestMarket(parent, claim, topics = []) {
     const { question, ...terms } = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value.trim()]));
     try {
       await ensureSession();
-      await api('/requests', 'POST', { question, claim: { ...claim, ...terms } });
+      await api('/requests', 'POST', { question, claim: { ...claim, ...terms }, publish: publish.checked });
       message.textContent = 'Market request recorded.';
       const link = node('a', 'View my requests', node('span', ' ', message));
       link.href = '#watchlist?tab=requests';
@@ -277,7 +280,7 @@ async function render() {
   if (page === 'home') return renderTicker();
   const intro = node('div', '', view, 'intro');
   const title = discover ? 'What did you read today?' :
-    page.split('?')[0] === 'watchlist' ? 'Watchlist' : page.split('?')[0] === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
+    page.split('?')[0] === 'watchlist' ? 'Watchlist' : page.split('?')[0] === 'requests' ? 'Explore requests' : page.split('?')[0] === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
       page.startsWith('share/') ? 'Shared market' : 'Market';
   node('h1', title, intro);
   const panel = node('section', '', view, 'work-panel');
@@ -297,6 +300,8 @@ async function render() {
       }
     } else if (discover) {
       node('p', 'Explore live markets from a post, article, or excerpt. If a link can’t be read, paste the relevant text.', intro);
+      const board = node('a', 'Explore public requests', intro);
+      board.href = '#requests';
       const workbench = node('div', '', intro, 'take-workbench');
       function renderMatch(data, result) {
         result.textContent = {
@@ -385,6 +390,8 @@ async function render() {
             finally { button.disabled = false; }
           };
           requestMarket(result, data.claim, data.topicResults?.map(({ topic }) => topic));
+          const prior = node('a', 'Search public requests for this topic', node('p', '', result));
+          prior.href = '#requests?' + new URLSearchParams({ q: data.claim?.entity ?? data.topicResults?.[0]?.topic ?? '' });
         }
       }
       const takeInput = form('Link, excerpt, or idea', 'Find markets', workbench, async (input, result) => {
@@ -393,6 +400,37 @@ async function render() {
       takeInput.placeholder = 'Paste a public link, excerpt, or idea';
       browseMarkets(panel);
       if (new URLSearchParams(page.split('?')[1]).has('browse')) panel.scrollIntoView({ block: 'start' });
+    } else if (page.split('?')[0] === 'requests') {
+      const query = new URLSearchParams(page.split('?')[1]).get('q') ?? '';
+      const filter = form('Search public requests', 'Search', intro, async (q) => {
+        location.hash = '#requests?' + new URLSearchParams({ q });
+      });
+      filter.value = query;
+      const items = await api('/request-board?' + new URLSearchParams({ q: query }));
+      if (current !== revision) return;
+      if (!items.length) node('p', 'No public requests found.', panel);
+      for (const item of items) {
+        const card = node('article', '', panel, 'work-panel');
+        node('h2', item.question, card);
+        node('p', item.marketId ? 'Listing reviewed' : item.suggestions.length ? 'Listing suggested · awaiting review' : 'Open request', card);
+        node('p', 'Cutoff · ' + item.terms.cutoff, card);
+        node('p', item.terms.winningCondition, card);
+        node('p', 'Proposed resolution source · ' + item.terms.resolutionSource, card);
+        if (item.marketId) {
+          const link = node('a', 'Open reviewed market', card);
+          link.href = '#market/' + encodeURIComponent(item.marketId);
+        }
+        for (const url of item.suggestions) {
+          const link = node('a', 'Unverified suggestion · ' + new URL(url).hostname, node('p', '', card));
+          link.href = url;
+          link.rel = 'nofollow noreferrer';
+        }
+        form('Public listing URL', 'Suggest listing', card, async (url, status) => {
+          await ensureSession();
+          await api('/request-board/' + item.id + '/suggestions', 'POST', { url });
+          status.textContent = 'Link suggested. Reload to see it on the board.';
+        });
+      }
     } else if (page.split('?')[0] === 'watchlist') {
       const requests = new URLSearchParams(page.split('?')[1]).get('tab') === 'requests';
       const tabs = node('nav', '', intro, 'browse-topics watchlist-tabs');

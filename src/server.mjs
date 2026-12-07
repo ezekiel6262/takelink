@@ -84,6 +84,13 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       request_id TEXT PRIMARY KEY REFERENCES requests(id), market_id TEXT NOT NULL,
       reviewed_rules TEXT NOT NULL, reviewed_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS public_requests (
+      request_id TEXT PRIMARY KEY REFERENCES requests(id)
+    );
+    CREATE TABLE IF NOT EXISTS request_suggestions (
+      request_id TEXT REFERENCES requests(id), url TEXT, session_id TEXT,
+      PRIMARY KEY (request_id, url)
+    );
   `;
   db?.exec(schema);
   let ready;
@@ -292,6 +299,34 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(owner)) throw problem(400, 'Provide a Solana wallet address.');
         return send(200, await venue('/positions?' + new URLSearchParams({ ownerPubkey: owner })));
       }
+      if (route === 'GET /api/request-board') {
+        const query = (url.searchParams.get('q') ?? '').trim().toLowerCase().slice(0, 120);
+        const rows = await all(`SELECT requests.id, requests.question, requests.terms, request_listings.market_id
+          FROM public_requests JOIN requests ON requests.id = public_requests.request_id
+          LEFT JOIN request_listings ON request_listings.request_id = requests.id
+          WHERE LOWER(requests.question) LIKE ? OR LOWER(requests.terms) LIKE ?
+          ORDER BY CASE WHEN request_listings.market_id IS NULL THEN 1 ELSE 0 END, requests.question, requests.id LIMIT 60`, '%' + query + '%', '%' + query + '%');
+        const suggestions = await all('SELECT request_id, url FROM request_suggestions ORDER BY url LIMIT 600');
+        return send(200, rows.map(({ id, question, terms, market_id }) => ({
+          id, question, terms: JSON.parse(terms), marketId: market_id,
+          suggestions: suggestions.filter((item) => item.request_id === id).slice(0, 5).map((item) => item.url),
+        })));
+      }
+      if (req.method === 'POST' && parts[1] === 'request-board' && parts[3] === 'suggestions' && parts.length === 4) {
+        if (readOnly) throw problem(503, 'Market suggestions are unavailable.');
+        const owner = await session(req);
+        const requestId = parts[2];
+        if (!await get('SELECT request_id FROM public_requests WHERE request_id = ?', requestId)) throw problem(404, 'Public request not found.');
+        const input = await body(req);
+        const value = string(input.url, 'listing URL', 1000);
+        let listing;
+        try { listing = new URL(value); } catch { throw problem(400, 'Enter a valid HTTPS listing URL.'); }
+        if (listing.protocol !== 'https:' || listing.username || listing.password) throw problem(400, 'Enter a valid HTTPS listing URL.');
+        const existing = await get('SELECT url FROM request_suggestions WHERE request_id = ? AND session_id = ?', requestId, owner);
+        if (existing && existing.url !== listing.href) throw problem(409, 'You already suggested a link for this request.');
+        await run('INSERT INTO request_suggestions VALUES (?, ?, ?) ON CONFLICT DO NOTHING', requestId, listing.href, owner);
+        return send(200, { url: listing.href, status: 'suggested' });
+      }
       if (route === 'GET /api/requests') {
         const owner = await session(req);
         const requests = await all(`SELECT requests.id, requests.question, requests.terms, interests.opted_in, request_listings.reviewed_at
@@ -343,6 +378,7 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         await run(`INSERT INTO interests VALUES (?, ?, ?)
           ON CONFLICT(request_id, session_id) DO UPDATE SET opted_in = excluded.opted_in`,
           id, owner, Number(input.notify === true));
+        if (input.publish === true) await run('INSERT INTO public_requests VALUES (?) ON CONFLICT DO NOTHING', id);
         return send(200, { id, status: 'requested', optInRecorded: input.notify === true, coverage: analysis.coverage });
       }
       if (req.method === 'PUT' && parts.length === 5 && parts[1] === 'internal'

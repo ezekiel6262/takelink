@@ -52,6 +52,14 @@ test('matches reviewed rules and isolates session data at the HTTP boundary', { 
     assert.equal((await call('/takes/analyze', 'POST', { claim })).data.outcome, 'search_incomplete');
     const request = { claim, question: 'Will BTC touch $150,000?', notify: true };
     const a = await call('/requests', 'POST', request, token);
+    assert.deepEqual((await call('/request-board', 'GET')).data, []);
+    const shared = await call('/requests', 'POST', { ...request, publish: true }, token);
+    const board = await call('/request-board?q=BTC', 'GET');
+    assert.equal(board.data[0].id, shared.data.id);
+    const suggestion = '/request-board/' + shared.data.id + '/suggestions';
+    assert.equal((await call(suggestion, 'POST', { url: 'javascript:alert(1)' }, other)).status, 400);
+    assert.equal((await call(suggestion, 'POST', { url: 'https://example.com/market' }, other)).status, 200);
+    assert.deepEqual((await call('/request-board', 'GET')).data[0].suggestions, ['https://example.com/market']);
     const ownRequests = await call('/requests', 'GET', undefined, token);
     assert.equal(ownRequests.data[0].question, request.question);
     assert.deepEqual((await call('/requests', 'GET', undefined, other)).data, []);
