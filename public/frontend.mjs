@@ -284,9 +284,9 @@ async function render() {
   try {
     if (page === 'docs') {
       const sections = [
-        ['Find a market', 'Enter a take such as “BTC will touch $150k by 2027-12-31.” Compare any candidates against the event, threshold, cutoff, and resolution source. Dates without a time zone require clarification.'],
+        ['Explore content', 'Paste a public link, an article excerpt, or your own words. Readable X posts can surface markets by topic. If a link needs more context, paste the relevant passage. For a specific outcome, compare the event, threshold, cutoff, and resolution source.'],
         ['Understand the result', 'Direct matches require reviewed terms that still agree with the venue’s rules. Related results expose differences. Unverified candidates are search results awaiting rule review. Incomplete coverage means the search cannot establish absence.'],
-        ['Watchlist and portfolio', 'Save a market from its detail page to revisit it in this browser. Portfolio reads venue positions by public Solana address. Trading, wallet signatures, and claims are disabled in this build.'],
+        ['Watchlist and portfolio', 'Save markets to revisit them in this browser. Portfolio reads positions by public Solana address. Where supported, review a transaction and approve it in Phantom.'],
         ['Market requests and privacy', 'The API can record normalized market requests and notification preferences. A request does not commit capital or guarantee a listing. Public summaries require a separate publishing call.'],
         ['Developer API', 'Use GET /api/health for readiness, GET /api/markets for inventory, POST /api/takes/analyze with an input string or claim object, and GET /api/portfolio?owner=ADDRESS for position lookup. Create a session with POST /api/sessions and use its bearer token for watchlist, request, and share actions.'],
       ];
@@ -296,7 +296,7 @@ async function render() {
         node('p', copy, section);
       }
     } else if (discover) {
-      node('p', 'Find a live question and compare its rules with your view.', intro);
+      node('p', 'Explore live markets from a post, article, or excerpt. If a link can’t be read, paste the relevant text.', intro);
       const workbench = node('div', '', intro, 'take-workbench');
       function renderMatch(data, result) {
         result.textContent = {
@@ -387,10 +387,10 @@ async function render() {
           requestMarket(result, data.claim, data.topicResults?.map(({ topic }) => topic));
         }
       }
-      const takeInput = form('Your take', 'Find a match', workbench, async (input, result) => {
+      const takeInput = form('Link, excerpt, or idea', 'Find markets', workbench, async (input, result) => {
         renderMatch(await api('/takes/analyze', 'POST', { input }), result);
       });
-      takeInput.placeholder = 'Paste a public link or type a prediction';
+      takeInput.placeholder = 'Paste a public link, excerpt, or idea';
       const examples = node('div', '', workbench, 'example-takes');
       for (const example of ['BTC will touch $150k', 'Jon Ossoff wins and accepts the 2028 Democratic presidential nomination', 'Jon Ossoff wins the 2028 presidential election']) {
         const button = node('button', example, examples);

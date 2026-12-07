@@ -1,6 +1,6 @@
 # TakeLink
 
-TakeLink compares a take with live Jupiter prediction-market rules. It shows a direct match when reviewed terms agree, explains a related result, and makes search coverage visible.
+TakeLink helps people discover live prediction markets around what they read. Start with a public post or article link, paste an excerpt from a longer piece, or write an idea. Discover searches Jupiter by topic for readable X posts and compares rule terms when the input describes a specific outcome. When there is no direct match, users can draft and request a market. For links that need more context, users can paste the relevant passage.
 
 - [Live app](https://takelink.vercel.app/)
 - [Discover](https://takelink.vercel.app/#discover)
