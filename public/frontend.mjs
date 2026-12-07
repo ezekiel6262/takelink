@@ -219,7 +219,7 @@ async function renderTicker() {
   } catch { ticker.textContent = 'Live prices are temporarily unavailable.'; }
 }
 
-function connectPhantom(parent, input) {
+function connectPhantom(parent, input, onConnect = () => {}) {
   const button = node('button', 'Connect Phantom', parent, 'btn ghost');
   button.type = 'button';
   const status = node('p', '', parent);
@@ -238,6 +238,7 @@ function connectPhantom(parent, input) {
       input.value = address;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       status.textContent = 'Public address added from Phantom.';
+      onConnect();
     } catch {
       status.textContent = 'Phantom did not connect. You can retry or enter a public address.';
     } finally { button.disabled = false; }
@@ -523,8 +524,8 @@ async function render() {
       portfolioGrid.append(panel);
       panel.className = 'portfolio-card';
       node('h2', 'Track a Jupiter order', panel);
-      node('p', 'Use the order account address. A confirmed transaction can still be waiting for a fill.', panel);
-      const orderInput = form('Order account address', 'Check status', panel, async (address, result) => {
+      node('p', 'Paste a Jupiter order ID to check whether your trade filled.', panel);
+      const orderInput = form('Jupiter order ID', 'Check status', panel, async (address, result) => {
         await ensureSession();
         const order = await api('/orders/status/' + encodeURIComponent(address.trim()));
         result.textContent = {
@@ -609,8 +610,14 @@ async function render() {
         }
       });
       const walletActions = node('div', '', holdings, 'portfolio-wallet-actions');
-      connectPhantom(walletActions, portfolioWallet);
+      const loadPositions = () => portfolioWallet.form.requestSubmit();
+      connectPhantom(walletActions, portfolioWallet, loadPositions);
       portfolioWallet.form.querySelector('button[type="submit"], button')?.before(walletActions);
+      const connected = window.phantom?.solana;
+      if (connected?.isConnected && connected.publicKey) {
+        portfolioWallet.value = connected.publicKey.toBase58();
+        loadPositions();
+      }
     } else if (page.startsWith('share/')) {
       const data = await api('/shares/' + encodeURIComponent(decodeURIComponent(page.slice(6))));
       if (current !== revision) return;
@@ -689,7 +696,7 @@ async function render() {
       owner.autocomplete = 'off';
       owner.spellcheck = false;
       connectPhantom(trade, owner);
-      const prepare = node('button', 'Prepare unsigned order', trade, 'btn dark');
+      const prepare = node('button', 'Review order', trade, 'btn dark');
       prepare.disabled = true;
       const orderReview = node('p', '', review);
       orderReview.setAttribute('role', 'status');
@@ -802,11 +809,11 @@ const curtain = document.querySelector('#curtain');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const heroExamples = [
   ['Example X post', 'X POST', 'BTC tags $150k at some point in 2027. Not a close. A touch.',
-    'Direct match', 'DEC 31 2027', 'Will BTC trade at or above $150,000 at any time in 2027?', '41¢', '60¢', 'Same event and observation window.'],
+    'Direct match', 'DEC 31 2027', 'Will BTC trade at or above $150,000 at any time in 2027?', '41¢', '59¢', 'Same event and observation window.'],
   ['The Rate Sheet', 'NEWSLETTER', 'Markets are underpricing a March cut. The data has already turned.',
-    'Direct match', 'MAR 17 2027', 'Will the Fed cut rates at the March 2027 FOMC meeting?', '33¢', '68¢', 'Resolves on the FOMC statement published that day.'],
+    'Direct match', 'MAR 17 2027', 'Will the Fed cut rates at the March 2027 FOMC meeting?', '33¢', '67¢', 'Resolves on the FOMC statement published that day.'],
   ['Your take', 'YOUR WORDS', 'SOL flips $400 before summer.',
-    'Related · check the window', 'JUN 30 2027', 'Will SOL close above $400 on June 30, 2027?', '22¢', '79¢', 'Difference: your take is a touch, this market is a close.'],
+    'Related · check the window', 'JUN 30 2027', 'Will SOL close above $400 on June 30, 2027?', '22¢', '78¢', 'Difference: your take is a touch, this market is a close.'],
 ];
 const heroSlide = document.querySelector('#hero-slide');
 const hero = heroSlide.closest('.hero-pair');

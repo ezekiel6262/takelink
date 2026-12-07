@@ -8,9 +8,9 @@ const assets = new Map([
 export function parseTake(text) {
   const reviewed = parseReviewedTake(text);
   if (reviewed) return reviewed;
-  const match = text.match(/^(?:i think\s+)?(bitcoin|btc|ethereum|eth|solana|sol)\s+(?:will\s+)?(touch|reach|close above|close below)\s+\$([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)([km])?(?:\s+(by|before)\s+(\d{4}-\d{2}-\d{2}))?[.!?]?$/i);
+  const match = text.match(/^(?:will\s+|i think\s+)?(bitcoin|btc|ethereum|eth|solana|sol)\s+(?:will\s+)?(touch(?:es)?|reach(?:es)?|tags?|hits?|close(?:s)? above|close(?:s)? below)\s+\$([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)([km])?(?:\s+(?:(by|before)\s+(\d{4}-\d{2}-\d{2})|(?:at some point\s+)?in\s+(\d{4})))?[.!?]?$/i);
   if (!match) return { claim: null, missing: ['entity', 'event'] };
-  const [, asset, verb, rawAmount, suffix, boundary, date] = match;
+  const [, asset, verb, rawAmount, suffix, boundary, date, year] = match;
   const action = verb.toLowerCase();
   const [whole, fraction = ''] = rawAmount.replaceAll(',', '').split('.');
   const digits = whole + fraction;
@@ -22,11 +22,11 @@ export function parseTake(text) {
     entity: assets.get(asset.toLowerCase()),
     event: action.startsWith('close') ? 'price_close' : 'price_reaches',
     threshold: decimal ? integer + '.' + decimal : integer,
-    comparator: action === 'close below' ? '<' : action === 'close above' ? '>' : '>=',
+    comparator: action.endsWith(' below') ? '<' : action.endsWith(' above') ? '>' : '>=',
     unit: 'USD',
   };
   // Date-only language has no timezone and does not define trading close.
-  const dateHint = date ? { boundary: boundary.toLowerCase(), date } : null;
+  const dateHint = date ? { boundary: boundary.toLowerCase(), date } : year ? { boundary: 'in', date: year } : null;
   return { claim, dateHint, missing: ['cutoff', 'measurementSource', 'winningCondition', 'resolutionSource'] };
 }
 import { parseReviewedTake } from './reviewed-markets.mjs';
