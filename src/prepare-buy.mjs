@@ -28,6 +28,9 @@ export async function prepareBuy(venue, input, now = Date.now()) {
     ownerPubkey, marketId, isYes: side === 'yes', isBuy: true,
     depositAmount: String(deposit), depositMint: usdc,
   });
+  if (result.executionModel || result.execution?.context) {
+    fail(409, 'This market uses a Jupiter execution flow that TakeLink does not yet support.');
+  }
   const signers = result.requiredSigners ?? result.order?.requiredSigners;
   if (typeof result.transaction !== 'string' || !result.transaction
       || !publicKey.test(result.order?.orderPubkey ?? '')

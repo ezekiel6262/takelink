@@ -192,11 +192,14 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       const parts = url.pathname.split('/').filter(Boolean);
       if (parts[0] !== 'api') return send(404, { error: 'Route not found.' });
       const route = req.method + ' ' + url.pathname;
-      if (route === 'GET /api/health') return send(200, { status: 'ok', execution: 'disabled', readOnly,
-        walletSubmission: process.env.TAKELINK_ENABLE_WALLET_SUBMISSION === 'true' && Boolean(process.env.JUPITER_API_KEY) && !readOnly,
-        orderPreparation: Boolean(process.env.JUPITER_API_KEY) && !readOnly });
+      if (route === 'GET /api/health') {
+        const orderPreparation = Boolean(process.env.JUPITER_API_KEY) && !readOnly;
+        const walletSubmission = process.env.TAKELINK_ENABLE_WALLET_SUBMISSION === 'true' && orderPreparation;
+        return send(200, { status: 'ok', execution: walletSubmission ? 'phantom' : 'disabled',
+          readOnly, walletSubmission, orderPreparation });
+      }
       if (route === 'POST /api/orders/prepare') {
-        if (!process.env.JUPITER_API_KEY) throw problem(503, 'Order preparation is awaiting Jupiter credentials.');
+        if (!process.env.JUPITER_API_KEY || readOnly) throw problem(503, 'Order preparation is unavailable.');
         await session(req);
         return send(200, await prepareBuy(venue, await body(req)));
       }

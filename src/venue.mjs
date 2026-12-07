@@ -17,6 +17,26 @@ export function createVenue({ key = process.env.JUPITER_API_KEY, fetcher = fetch
       throw Object.assign(new Error('TakeLink could not reach Jupiter. Try again when the venue connection is available.', { cause }), { status: 502 });
     });
     if (!response.ok) {
+      if (response.status === 429) {
+        throw Object.assign(new Error('Jupiter is rate limiting requests. Wait a moment and try again.'), { status: 503 });
+      }
+      if (response.status === 451 || response.status === 403 && method !== 'GET') {
+        throw Object.assign(new Error('Jupiter denied this trading request. Check venue eligibility and API permissions.'), { status: 403 });
+      }
+      if (method !== 'GET' && (response.status === 400 || response.status === 422)) {
+        const details = await response.json().catch(() => ({}));
+        const reason = String(details?.message ?? details?.error ?? '');
+        if (/insufficient|balance|insufficient_funds/i.test(reason)) {
+          throw Object.assign(new Error('Jupiter could not prepare this transaction because the wallet balance is insufficient.'), { status: 422 });
+        }
+        throw Object.assign(new Error('Jupiter rejected transaction preparation. Check the wallet, order amount, and market status.'), { status: 422 });
+      }
+      if (path === '/trading-status') {
+        throw Object.assign(new Error('Jupiter trading status is unavailable. Try preparing the transaction again shortly.'), { status: 503 });
+      }
+      if (method !== 'GET') {
+        throw Object.assign(new Error('Jupiter could not prepare the unsigned transaction.'), { status: 502 });
+      }
       throw Object.assign(new Error('Jupiter inventory or market data is unavailable.'), { status: 502 });
     }
     return response.json();
