@@ -274,6 +274,7 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
             return send(200, { ...candidates, ...parsed, outcome: 'search_incomplete' });
           }
           return send(200, { outcome: 'needs_clarification', ...parsed,
+            suggestedTopics: postTopics(value),
             message: 'Edit the question or provide a short public search phrase to find candidate markets.' });
         }
         return send(200, { ...await analyze(parsed.claim), ...parsed });

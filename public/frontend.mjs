@@ -354,9 +354,20 @@ async function render() {
           }
           if (!data.source) {
           node('p', 'Only the search phrase you approve below goes to Jupiter.', result);
-          form('Public search phrase (e.g. Manchester City)', 'Find candidate markets', result, async (searchTerms, candidates) => {
+          const searchInput = form('Public search phrase (e.g. Manchester City)', 'Find candidate markets', result, async (searchTerms, candidates) => {
             renderMatch(await api('/takes/analyze', 'POST', { input: searchTerms, searchTerms }), candidates);
           });
+          if (data.suggestedTopics?.length) {
+            const topics = node('div', '', result, 'example-takes');
+            for (const topic of data.suggestedTopics) {
+              const choice = node('button', topic, topics);
+              choice.type = 'button';
+              choice.onclick = () => {
+                searchInput.value = topic;
+                searchInput.focus();
+              };
+            }
+          }
           }
         }
         if (!data.direct?.length) {
