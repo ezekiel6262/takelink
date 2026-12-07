@@ -100,21 +100,54 @@ function requestMarket(parent, claim, topics = []) {
   const publish = node('input', '', visibility);
   publish.type = 'checkbox';
   visibility.append(' Publish the question and rules on Explore requests');
-  const button = node('button', 'Submit request', request, 'btn dark');
-  const message = node('p', '', request);
+  node('button', 'Review request', request, 'btn dark');
+  const preview = node('section', '', details);
+  preview.hidden = true;
+  const message = node('p', '', details);
   message.setAttribute('role', 'status');
-  request.addEventListener('submit', async (event) => {
+  request.addEventListener('submit', (event) => {
     event.preventDefault();
-    button.disabled = true;
     const { question, ...terms } = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value.trim()]));
-    try {
-      await ensureSession();
-      await api('/requests', 'POST', { question, claim: { ...claim, ...terms }, publish: publish.checked });
-      message.textContent = 'Market request recorded.';
-      const link = node('a', 'View my requests', node('span', ' ', message));
-      link.href = '#watchlist?tab=requests';
-    } catch (error) { message.textContent = error.message; }
-    finally { button.disabled = false; }
+    const isPublic = publish.checked;
+    preview.replaceChildren();
+    message.textContent = '';
+    request.hidden = true;
+    if (suggestions) suggestions.hidden = true;
+    preview.hidden = false;
+    const title = node('h3', question, preview);
+    title.tabIndex = -1;
+    title.focus();
+    const rules = node('dl', '', preview);
+    for (const [label, value] of [
+      ['Subject', terms.entity], ['Event', terms.event], ['Cutoff', terms.cutoff],
+      ['YES resolves if', terms.winningCondition], ['Proposed resolution source', terms.resolutionSource],
+      ['Visibility', isPublic ? 'Public on Explore requests' : 'Private in your Watchlist'],
+    ]) {
+      node('dt', label, rules);
+      node('dd', value, rules);
+    }
+    const edit = node('button', 'Edit draft', preview, 'btn ghost');
+    edit.onclick = () => {
+      preview.hidden = true;
+      request.hidden = false;
+      if (suggestions) suggestions.hidden = false;
+      inputs.question.focus();
+    };
+    const submit = node('button', 'Submit request', preview, 'btn dark');
+    submit.onclick = async () => {
+      submit.disabled = edit.disabled = true;
+      try {
+        await ensureSession();
+        await api('/requests', 'POST', { question, claim: { ...claim, ...terms }, publish: isPublic });
+        preview.hidden = true;
+        message.textContent = 'Market request recorded.';
+        const link = node('a', 'View my requests', node('span', ' ', message));
+        link.href = '#watchlist?tab=requests';
+      } catch (error) {
+        message.textContent = error.message;
+        submit.disabled = edit.disabled = false;
+      }
+    };
   });
 }
 
