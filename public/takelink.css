@@ -218,6 +218,7 @@ a.browse-row:hover,a.browse-row:focus-visible { background:var(--soft) }
   --serif:Fraunces,Georgia,serif; --mono:"DM Sans",sans-serif;
   --outline:2px solid var(--ink); --shadow:4px 4px 0 var(--ink);
 }
+:root[data-theme="butter"] { overflow-x:clip }
 [data-theme="butter"] body { font-family:"DM Sans",sans-serif; overflow-x:clip }
 [data-theme="butter"] .brand { font-family:var(--serif);font-weight:800 }
 [data-theme="butter"] .linkmark { background:url('/takelink-butter-icon.svg') center/contain no-repeat }

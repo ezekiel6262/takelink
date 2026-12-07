@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
@@ -16,7 +16,6 @@ const fields = ['entity', 'event', 'windowStart', 'cutoff', 'threshold',
 
 const frontend = new Map([
   ['/', ['index.html', 'text/html']],
-  ['/pencils.css', ['pencils.css', 'text/css']],
   ['/takelink.css', ['takelink.css', 'text/css']],
   ['/favicon.svg', ['takelink-butter-icon.svg', 'image/svg+xml']],
   ['/takelink-butter-icon.svg', ['takelink-butter-icon.svg', 'image/svg+xml']],
@@ -145,13 +144,17 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
   }
 
   async function analyze(claim, searchText = claim.entity) {
-    const reviewedIds = [...verifiedRules].filter(([, record]) => record.proposition.entity === claim.entity);
-    const venueSearch = search(searchText);
-    const details = await Promise.all(reviewedIds.map(async ([id]) => {
+    const reviewedIds = [...verifiedRules].filter(([, record]) => record.proposition.entity === claim.entity
+      && (!record.closesAt || Date.parse(record.closesAt) > Date.now()))
+      .sort(([, a], [, b]) => Number(b.proposition.cutoff === claim.cutoff) - Number(a.proposition.cutoff === claim.cutoff))
+      .slice(0, 3);
+    const [venueSearch, ...lookups] = await Promise.allSettled([search(searchText), ...reviewedIds.map(async ([id]) => {
       const response = await venue('/markets/' + encodeURIComponent(id));
       return response.data ?? response;
-    }).concat(venueSearch));
-    const events = details.pop();
+    })]);
+    const details = lookups.filter((entry) => entry.status === 'fulfilled').map((entry) => entry.value);
+    if (venueSearch.status === 'rejected' && !details.length) throw venueSearch.reason;
+    const events = venueSearch.value ?? [];
     const titles = new Map();
     const inventory = events.flatMap((event) => (event.markets ?? []).map((market) => {
       titles.set(market.marketId, event.metadata?.title ?? event.title);
@@ -168,12 +171,16 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
       .map((market) => {
         const reviewed = verifiedRules.get(market.marketId);
         const rules = [market.rulesPrimary, market.rulesSecondary].filter(Boolean).join('\n\n') || market.metadata?.rules;
-        const rulesVerified = Boolean(reviewed?.rules && reviewed.rules === rules);
+        const closesAt = typeof market.closeTime === 'number'
+          ? new Date(market.closeTime * 1000).toJSON() : market.closeTime;
+        const rulesVerified = Boolean(reviewed && typeof rules === 'string' && (reviewed.ruleHash
+          ? market.title === reviewed.title && Date.parse(closesAt) === Date.parse(reviewed.closesAt)
+            && createHash('sha256').update(rules).digest('hex') === reviewed.ruleHash
+          : reviewed.rules === rules));
         return {
           id: market.marketId, title: market.title, status: market.status,
           eventTitle: titles.get(market.marketId),
-          closesAt: typeof market.closeTime === 'number'
-            ? new Date(market.closeTime * 1000).toJSON() : market.closeTime,
+          closesAt,
           proposition: rulesVerified ? reviewed.proposition : {},
           rulesVerified,
           pricing: market.pricing,

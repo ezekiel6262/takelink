@@ -252,30 +252,40 @@ async function renderTicker() {
   } catch { ticker.textContent = 'Live prices are temporarily unavailable.'; }
 }
 
-function connectPhantom(parent, input, onConnect = () => {}) {
-  const button = node('button', 'Connect Phantom', parent, 'btn ghost');
-  button.type = 'button';
-  const status = node('p', '', parent);
-  status.setAttribute('role', 'status');
-  button.onclick = async () => {
-    const wallet = window.phantom?.solana;
-    if (!wallet?.isPhantom) {
-      status.textContent = 'Open TakeLink in a browser with Phantom, or enter a public address.';
-      return;
-    }
-    button.disabled = true;
-    try {
-      const { publicKey } = await wallet.connect();
-      const address = publicKey?.toBase58();
-      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address ?? '')) throw new Error('Invalid wallet address');
-      input.value = address;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      status.textContent = 'Public address added from Phantom.';
-      onConnect();
-    } catch {
-      status.textContent = 'Phantom did not connect. You can retry or enter a public address.';
-    } finally { button.disabled = false; }
-  };
+let selectedWallet;
+const connectedWallet = () => [selectedWallet, window.phantom?.solana, window.solflare]
+  .find((wallet) => wallet?.isConnected && wallet.publicKey);
+const walletFor = (owner) => [selectedWallet, window.phantom?.solana, window.solflare]
+  .find((wallet) => wallet?.isConnected && wallet.publicKey?.toBase58() === owner);
+
+function connectWallet(parent, input, onConnect = () => {}) {
+  for (const [name, getWallet] of [['Phantom', () => window.phantom?.solana], ['Solflare', () => window.solflare]]) {
+    const button = node('button', 'Connect ' + name, parent, 'btn ghost');
+    button.type = 'button';
+    const status = node('p', '', parent);
+    status.setAttribute('role', 'status');
+    button.onclick = async () => {
+      const wallet = getWallet();
+      if (!(wallet?.isPhantom || wallet?.isSolflare)) {
+        status.textContent = 'Open TakeLink in a browser with ' + name + ', or enter a public address.';
+        return;
+      }
+      button.disabled = true;
+      try {
+        const response = await wallet.connect();
+        const publicKey = response?.publicKey ?? wallet.publicKey;
+        const address = publicKey?.toBase58();
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address ?? '')) throw new Error('Invalid wallet address');
+        input.value = address;
+        selectedWallet = wallet;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        status.textContent = 'Connected to ' + name + '.';
+        onConnect();
+      } catch {
+        status.textContent = name + ' did not connect. You can retry or enter a public address.';
+      } finally { button.disabled = false; }
+    };
+  }
 }
 
 function form(label, buttonText, parent, action) {
@@ -326,7 +336,7 @@ async function render() {
       const sections = [
         ['Explore content', 'Paste a public link, an article excerpt, or your own words. Readable X posts can surface markets by topic. If a link needs more context, paste the relevant passage. For a specific outcome, compare the event, threshold, cutoff, and resolution source.'],
         ['Understand the result', 'Direct matches require reviewed terms that still agree with the venue’s rules. Related results expose differences. Unverified candidates are search results awaiting rule review. Incomplete coverage means the search cannot establish absence.'],
-        ['Watchlist and portfolio', 'Save markets to revisit them in this browser. Portfolio reads positions by public Solana address. Where supported, review a transaction and approve it in Phantom.'],
+        ['Watchlist and portfolio', 'Save markets to revisit them in this browser. Portfolio reads positions by public Solana address. Where supported, review a transaction and approve it in your wallet.'],
         ['Market requests and privacy', 'The API can record normalized market requests and notification preferences. A request does not commit capital or guarantee a listing. Public summaries require a separate publishing call.'],
         ['Developer API', 'Use GET /api/health for readiness, GET /api/markets for inventory, POST /api/takes/analyze with an input string or claim object, and GET /api/portfolio?owner=ADDRESS for position lookup. Create a session with POST /api/sessions and use its bearer token for watchlist, request, and share actions.'],
       ];
@@ -345,7 +355,7 @@ async function render() {
           direct: 'Direct match', related_only: 'Related markets',
           no_direct_match: 'No direct match in searched venues',
           topic_search: 'Explore markets about this post',
-          search_incomplete: data.related?.length ? 'Related market found · search coverage incomplete' : 'Search coverage incomplete',
+          search_incomplete: data.related?.length ? 'Related markets found. No exact match verified.' : 'No exact match verified in this search',
           needs_clarification: data.message ?? (data.source?.kind === 'unavailable' ? 'Couldn’t read this link' : 'Review the take'),
         }[data.outcome] ?? data.outcome;
         for (const group of data.topicResults ?? []) {
@@ -564,7 +574,7 @@ async function render() {
       const portfolioGrid = node('div', '', view, 'portfolio-grid');
       const holdings = node('section', '', portfolioGrid, 'portfolio-card');
       node('h2', 'Wallet positions', holdings);
-      node('p', 'Connect Phantom or enter a public Solana address to see positions.', holdings);
+      node('p', 'Connect a wallet or enter a public Solana address to see positions.', holdings);
       portfolioGrid.append(panel);
       panel.className = 'portfolio-card';
       node('h2', 'Track a Jupiter order', panel);
@@ -629,16 +639,16 @@ async function render() {
                 ? 'Estimated payout: $' + (Number(payout) / 1e6).toFixed(2) + '. '
                 : action === 'sell' && prepared.contracts ? 'Full position: ' + prepared.contracts + ' contracts. ' : '';
               review.textContent = details + 'Unsigned transaction prepared. '
-                + (capabilities.walletSubmission ? 'Review in Phantom before authorizing.' : 'Live signing is disabled.');
+                + (capabilities.walletSubmission ? 'Review in wallet before authorizing.' : 'Live signing is disabled.');
               if (!capabilities.walletSubmission) return;
-              const approve = node('button', 'Review in Phantom', review, 'btn dark');
+              const approve = node('button', 'Review in wallet', review, 'btn dark');
               approve.type = 'button';
               approve.onclick = async () => {
                 approve.disabled = true;
                 prepare.disabled = true;
                 try {
                   const { submitPreparedOrder } = await import('/wallet-browser.mjs');
-                  const signature = await submitPreparedOrder(window.phantom?.solana, prepared, owner.trim());
+                  const signature = await submitPreparedOrder(walletFor(owner.trim()), prepared, owner.trim());
                   review.textContent = 'Submitted to Solana. Refresh positions after confirmation.';
                   const receipt = node('a', 'View transaction', node('p', '', review));
                   receipt.href = 'https://solscan.io/tx/' + signature;
@@ -655,9 +665,9 @@ async function render() {
       });
       const walletActions = node('div', '', holdings, 'portfolio-wallet-actions');
       const loadPositions = () => portfolioWallet.form.requestSubmit();
-      connectPhantom(walletActions, portfolioWallet, loadPositions);
+      connectWallet(walletActions, portfolioWallet, loadPositions);
       portfolioWallet.form.querySelector('button[type="submit"], button')?.before(walletActions);
-      const connected = window.phantom?.solana;
+      const connected = connectedWallet();
       if (connected?.isConnected && connected.publicKey) {
         portfolioWallet.value = connected.publicKey.toBase58();
         loadPositions();
@@ -739,7 +749,7 @@ async function render() {
       owner.pattern = '[1-9A-HJ-NP-Za-km-z]{32,44}';
       owner.autocomplete = 'off';
       owner.spellcheck = false;
-      connectPhantom(trade, owner);
+      connectWallet(trade, owner);
       const prepare = node('button', 'Review order', trade, 'btn dark');
       prepare.disabled = true;
       const orderReview = node('p', '', review);
@@ -754,8 +764,8 @@ async function render() {
         preparationAvailable = health.orderPreparation === true;
         walletSubmission = health.walletSubmission === true;
         updatePrepare();
-        orderReview.textContent = preparationAvailable ? (walletSubmission ? '' : 'Phantom can connect for address lookup. Live signing and submission are turned off.')
-          : 'Order preparation is unavailable. You can still connect Phantom to fill your public address.';
+        orderReview.textContent = preparationAvailable ? (walletSubmission ? '' : 'You can connect a wallet for address lookup. Live signing and submission are turned off.')
+          : 'Order preparation is unavailable. You can still connect your wallet to fill your public address.';
       }).catch(() => { orderReview.textContent = 'Order preparation availability could not be checked.'; });
       trade.addEventListener('input', () => { orderRevision++; if (preparationAvailable) orderReview.textContent = ''; });
       trade.addEventListener('submit', async (event) => {
@@ -794,7 +804,7 @@ async function render() {
             link.href = '#portfolio?' + new URLSearchParams({ order: prepared.orderPubkey });
           }
           if (walletSubmission && quote.totalFeeMicroUsd != null) {
-            const approve = node('button', 'Review and approve in Phantom', orderReview, 'btn dark');
+            const approve = node('button', 'Review and approve in wallet', orderReview, 'btn dark');
             approve.type = 'button';
             approve.onclick = async () => {
               if (request !== orderRevision) return;
@@ -804,7 +814,7 @@ async function render() {
               try {
                 const { submitPreparedOrder } = await import('/wallet-browser.mjs');
                 if (request !== orderRevision) throw new Error('Order details changed. Prepare a fresh order.');
-                const signature = await submitPreparedOrder(window.phantom?.solana, prepared, order.ownerPubkey);
+                const signature = await submitPreparedOrder(walletFor(order.ownerPubkey), prepared, order.ownerPubkey);
                 orderReview.textContent = 'Submitted to Solana. Fill unconfirmed.';
                 const receipt = node('a', 'View transaction', node('p', '', orderReview));
                 receipt.href = 'https://solscan.io/tx/' + signature;

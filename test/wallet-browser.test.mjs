@@ -20,8 +20,9 @@ test('only a fresh unsigned transaction for the connected account reaches Phanto
     signAndSendTransaction: async () => { calls++; return { signature }; },
   };
   await assert.rejects(submitPreparedOrder(wallet, prepared, owner, 1000), /expired/);
-  await assert.rejects(submitPreparedOrder(wallet, prepared, Keypair.generate().publicKey.toBase58(), 0), /same Phantom account/);
+  await assert.rejects(submitPreparedOrder(wallet, prepared, Keypair.generate().publicKey.toBase58(), 0), /same wallet account/);
   assert.equal(calls, 0);
   assert.equal(await submitPreparedOrder(wallet, prepared, owner, 0), signature);
   assert.equal(calls, 1);
+  assert.equal(await submitPreparedOrder({ ...wallet, isPhantom: false, isSolflare: true, signAndSendTransaction: async () => signature }, prepared, owner, 0), signature);
 });

@@ -13,7 +13,44 @@ export const reviewedMarkets = new Map([['POLY-559661', {
   proposition: nomination,
 }]]);
 
+const bitcoinRules = '32122e270f1741fafae995053b22eeb35c7af5dcc9e64f9ddbfd9265ae33f3e1';
+const bitcoinCloseMarkets = [
+  ['POLY-7537861', '2026-12-09', '<50,000', '50000', null],
+  ['POLY-7537863', '2026-12-09', '50,000-52,000', '50000', '52000'],
+  ['POLY-7561343', '2026-12-10', '<46,000', '46000', null],
+  ['POLY-7561346', '2026-12-10', '46,000-48,000', '46000', '48000'],
+  ['POLY-7580398', '2026-12-11', '46,000-48,000', '46000', '48000'],
+  ['POLY-7580401', '2026-12-11', '48,000-50,000', '48000', '50000'],
+];
+const reviewedQuestions = new Map();
+for (const [id, date, title, lower, upper] of bitcoinCloseMarkets) {
+  const cutoff = date + 'T17:00:00Z';
+  const condition = upper ? 'at least ' + lower + ' and under ' + upper : 'under ' + lower;
+  const proposition = {
+    entity: 'bitcoin', event: 'price_close', cutoff, windowStart: null,
+    threshold: upper ? lower + '–' + upper : lower, comparator: upper ? '[lower, upper)' : '<',
+    unit: 'USDT', measurementSource: 'Binance BTC/USDT 1-minute candle close',
+    winningCondition: 'The closing price is ' + condition + ' USDT.',
+    resolutionSource: 'Binance BTC/USDT 1-minute candles', jurisdiction: null,
+  };
+  reviewedMarkets.set(id, { title, closesAt: cutoff, ruleHash: bitcoinRules, proposition });
+  reviewedQuestions.set('will binance btc/usdt close ' + condition + ' at 17:00 utc on ' + date, proposition);
+}
+const fed = {
+  entity: 'Federal Reserve', event: 'Federal Reserve rate cuts in 2026',
+  cutoff: '2027-01-01T04:59:00Z', windowStart: '2026 calendar year in ET',
+  threshold: '0', comparator: '=', unit: 'cuts', measurementSource: 'Federal funds target range decisions',
+  winningCondition: 'Zero qualifying rate cuts, including unscheduled decisions.',
+  resolutionSource: 'Official Federal Reserve FOMC statements', jurisdiction: 'United States',
+};
+reviewedMarkets.set('POLY-616902', { title: '0 (0 bps)', closesAt: fed.cutoff,
+  ruleHash: 'd5fd02af7e03939d29bb8d9398514a5a29b1d4cba8aca47a3de5bdbba586e765', proposition: fed });
+reviewedQuestions.set('will the fed make zero rate cuts in 2026', fed);
+
 export function parseReviewedTake(text) {
+  const key = text.trim().toLowerCase().replace(/[$,]/g, '').replace(/[.!?]$/, '').replace(/\s+/g, ' ');
+  const reviewed = reviewedQuestions.get(key);
+  if (reviewed) return { claim: { ...reviewed }, missing: [] };
   if (/^(?:i think )?jon ossoff (?:will win and accept|wins and accepts) the 2028 democratic presidential nomination[.!?]?$/i.test(text)) {
     return { claim: { ...nomination }, missing: [] };
   }
