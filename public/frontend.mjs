@@ -171,8 +171,8 @@ function marketFeed() {
   return homeFeed;
 }
 
-function browseMarkets(panel) {
-  node('h2', 'Or browse live markets', panel);
+function browseMarkets(panel, sidebar) {
+  node('h2', 'Browse live markets', panel);
   const updated = node('p', 'Loading Jupiter markets…', panel);
   updated.setAttribute('role', 'status');
   const controls = node('div', '', panel, 'browse-controls');
@@ -183,10 +183,15 @@ function browseMarkets(panel) {
   input.setAttribute('aria-label', 'Search events');
   node('button', 'Search', search, 'btn ghost');
   const topics = node('div', '', panel, 'browse-topics');
-  const table = node('div', '', panel, 'browse-table');
-  const header = node('div', '', table, 'browse-row browse-header');
-  ['Market', '24H', 'YES', 'Move'].forEach((label) => node('span', label, header));
-  const rows = node('div', '', table);
+  const rows = node('div', '', panel, 'discover-cards');
+  const trending = node('div', '', sidebar, 'discover-sidebar-card discover-trending');
+  node('h2', 'Trending now', trending);
+  const trendingList = node('div', '', trending);
+  const sources = node('div', '', sidebar, 'discover-sidebar-card');
+  node('h2', 'Works with', sources);
+  for (const label of ['Public X posts', 'Public articles', 'Pasted excerpts', 'Your own words']) node('p', label, sources);
+  const board = node('a', 'Explore public requests', sources);
+  board.href = '#requests';
   let events = [];
   let topic = 'Trending';
   let revision = 0;
@@ -199,17 +204,22 @@ function browseMarkets(panel) {
       const eventTitle = event.metadata?.title ?? event.title;
       for (const market of event.markets ?? []) {
         if (market.status !== 'open' || !market.marketId) continue;
-        const row = node('a', '', rows, 'browse-row');
-        row.href = '#market/' + encodeURIComponent(market.marketId);
-        const label = node('span', '', row);
+        const row = node('article', '', rows, 'discover-market-card');
+        const href = '#market/' + encodeURIComponent(market.marketId);
         const title = market.title ?? market.marketId;
-        node('strong', eventTitle ?? title, label);
-        if (eventTitle && eventTitle !== title) node('span', title, label, 'browse-outcome');
-        node('small', [event.category, market.provider, 'Jupiter'].filter(Boolean).join(' · '), label);
-        const price = market.pricing?.buyYesPriceUsd;
-        node('span', '—', row, 'browse-history');
-        node('span', price != null && Number.isFinite(Number(price)) ? (Number(price) / 10000).toFixed(1).replace(/\.0$/, '') + '¢' : '—', row, 'browse-price');
-        node('span', '—', row, 'browse-history');
+        const label = node('a', '', row, 'discover-market-context');
+        label.href = href;
+        node('small', [event.category, 'Jupiter'].filter(Boolean).join(' · '), label);
+        node('h3', eventTitle ?? title, label);
+        if (eventTitle && eventTitle !== title) node('p', title, row, 'discover-market-outcome');
+        const outcomes = node('div', '', row, 'discover-market-prices');
+        for (const [side, price] of [['YES', market.pricing?.buyYesPriceUsd], ['NO', market.pricing?.buyNoPriceUsd]]) {
+          const cents = Number(price) / 10000;
+          const display = price != null && Number.isFinite(cents) ? cents.toFixed(1).replace(/\.0$/, '') + '¢' : '—';
+          node('span', side + ' ' + display, outcomes);
+        }
+        const open = node('a', 'View market', row);
+        open.href = href;
       }
     }
     if (!rows.childElementCount) node('p', 'No open markets found for this view.', rows, 'browse-empty');
@@ -222,6 +232,15 @@ function browseMarkets(panel) {
       if (request !== revision) return;
       events = feed.data ?? feed;
       if (!Array.isArray(events)) throw new Error('Market feed unavailable.');
+      if (!query) {
+        trendingList.replaceChildren();
+        for (const event of events.slice(0, 5)) {
+          const first = event.markets?.find((market) => market.marketId && market.status === 'open');
+          if (!first) continue;
+          const link = node('a', event.metadata?.title ?? event.title ?? first.title, trendingList);
+          link.href = '#market/' + encodeURIComponent(first.marketId);
+        }
+      }
       updated.textContent = 'Jupiter prices retrieved at ' + new Date().toLocaleTimeString() + '.';
       draw();
     } catch (error) {
@@ -331,12 +350,18 @@ async function render() {
   });
   view.replaceChildren();
   view.classList.remove('market-layout');
+  view.classList.toggle('discover-layout', discover);
   if (page === 'home') return renderTicker();
   const intro = node('div', '', view, 'intro');
   const title = discover ? 'What did you read today?' :
     page.split('?')[0] === 'watchlist' ? 'Watchlist' : page.split('?')[0] === 'requests' ? 'Explore requests' : page.split('?')[0] === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
       page.startsWith('share/') ? 'Shared market' : 'Market';
-  node('h1', title, intro);
+  if (discover) {
+    const live = node('p', 'Live market data from Jupiter', intro, 'discover-live');
+    live.setAttribute('aria-label', 'Market data source: Jupiter');
+    const heading = node('h1', 'What did you ', intro);
+    node('em', 'read today?', heading);
+  } else node('h1', title, intro);
   const panel = node('section', '', view, 'work-panel');
   try {
     if (page === 'docs') {
@@ -353,10 +378,31 @@ async function render() {
         node('p', copy, section);
       }
     } else if (discover) {
-      node('p', 'Explore live markets from a post, article, or excerpt. If a link can’t be read, paste the relevant text.', intro);
-      const board = node('a', 'Explore public requests', intro);
-      board.href = '#requests';
       const workbench = node('div', '', intro, 'take-workbench');
+      const modes = node('div', '', workbench, 'discover-modes');
+      modes.setAttribute('aria-label', 'Input type');
+      const entry = node('form', '', workbench, 'discover-entry');
+      const takeInput = node('textarea', '', entry);
+      takeInput.required = true;
+      takeInput.maxLength = 8000;
+      takeInput.rows = 2;
+      takeInput.setAttribute('aria-label', 'Link, excerpt, or idea');
+      for (const [index, [label, placeholder]] of [
+        ['Link', 'Paste a public post or article link…'], ['Excerpt', 'Paste an excerpt from what you read…'], ['My words', 'Write an idea in your own words…'],
+      ].entries()) {
+        const mode = node('button', label, modes);
+        mode.type = 'button';
+        mode.setAttribute('aria-pressed', String(index === 0));
+        if (index === 0) takeInput.placeholder = placeholder;
+        mode.onclick = () => {
+          for (const option of modes.children) option.setAttribute('aria-pressed', String(option === mode));
+          takeInput.placeholder = placeholder;
+          takeInput.focus();
+        };
+      }
+      const submit = node('button', 'Find the market', entry, 'btn dark');
+      const result = node('div', '', workbench, 'discover-result');
+      result.setAttribute('aria-live', 'polite');
       function renderMatch(data, result) {
         result.textContent = {
           direct: 'Direct match', related_only: 'Related markets',
@@ -478,11 +524,19 @@ async function render() {
           prior.href = '#requests?' + new URLSearchParams({ q: data.claim?.entity ?? data.topicResults?.[0]?.topic ?? '' });
         }
       }
-      const takeInput = form('Link, excerpt, or idea', 'Find markets', workbench, async (input, result) => {
-        renderMatch(await api('/takes/analyze', 'POST', { input }), result);
-      });
-      takeInput.placeholder = 'Paste a public link, excerpt, or idea';
-      browseMarkets(panel);
+      entry.onsubmit = async (event) => {
+        event.preventDefault();
+        const input = takeInput.value.trim();
+        if (!input) return;
+        submit.disabled = true;
+        result.textContent = 'Looking for live markets…';
+        try { renderMatch(await api('/takes/analyze', 'POST', { input }), result); }
+        catch (error) { result.textContent = error.message; }
+        finally { submit.disabled = false; }
+      };
+      const sidebar = node('aside', '', view, 'discover-sidebar');
+      panel.className = 'discover-browse';
+      browseMarkets(panel, sidebar);
       if (new URLSearchParams(page.split('?')[1]).has('browse')) panel.scrollIntoView({ block: 'start' });
     } else if (page.split('?')[0] === 'requests') {
       const query = new URLSearchParams(page.split('?')[1]).get('q') ?? '';
