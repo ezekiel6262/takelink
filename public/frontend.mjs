@@ -184,7 +184,7 @@ function marketFeed() {
   return homeFeed;
 }
 
-function browseMarkets(panel, sidebar) {
+function browseMarkets(panel, initialQuery = '') {
   node('h2', 'Browse live markets', panel);
   const updated = node('p', 'Loading Jupiter markets…', panel);
   updated.setAttribute('role', 'status');
@@ -197,14 +197,6 @@ function browseMarkets(panel, sidebar) {
   node('button', 'Search', search, 'btn ghost');
   const topics = node('div', '', panel, 'browse-topics');
   const rows = node('div', '', panel, 'discover-cards');
-  const trending = node('div', '', sidebar, 'discover-sidebar-card discover-trending');
-  node('h2', 'Trending now', trending);
-  const trendingList = node('div', '', trending);
-  const sources = node('div', '', sidebar, 'discover-sidebar-card');
-  node('h2', 'Works with', sources);
-  for (const label of ['Public X posts', 'Public articles', 'Pasted excerpts', 'Your own words']) node('p', label, sources);
-  const board = node('a', 'Explore public requests', sources);
-  board.href = '#requests';
   let events = [];
   let topic = 'Trending';
   let revision = 0;
@@ -245,15 +237,6 @@ function browseMarkets(panel, sidebar) {
       if (request !== revision) return;
       events = feed.data ?? feed;
       if (!Array.isArray(events)) throw new Error('Market feed unavailable.');
-      if (!query) {
-        trendingList.replaceChildren();
-        for (const event of events.slice(0, 5)) {
-          const first = event.markets?.find((market) => market.marketId && market.status === 'open');
-          if (!first) continue;
-          const link = node('a', event.metadata?.title ?? event.title ?? first.title, trendingList);
-          link.href = '#market/' + encodeURIComponent(first.marketId);
-        }
-      }
       updated.textContent = 'Jupiter prices retrieved at ' + new Date().toLocaleTimeString() + '.';
       draw();
     } catch (error) {
@@ -272,7 +255,8 @@ function browseMarkets(panel, sidebar) {
     };
   }
   search.onsubmit = (event) => { event.preventDefault(); load(input.value.trim()); };
-  load('');
+  input.value = initialQuery;
+  load(initialQuery);
 }
 
 async function renderTicker() {
@@ -366,7 +350,8 @@ function form(label, buttonText, parent, action) {
 
 async function render() {
   const current = ++revision;
-  const page = location.hash.slice(1) || 'home';
+  const route = location.hash.slice(1);
+  const page = !route || route === 'how-it-works' ? 'home' : route;
   const discover = page.split('?')[0] === 'discover';
   document.body.dataset.screen = page.split('/')[0];
   document.querySelector('#landing').hidden = page !== 'home';
@@ -385,16 +370,18 @@ async function render() {
   view.classList.toggle('cocoa-requests', page.split('?')[0] === 'requests');
   view.classList.toggle('cocoa-portfolio', page.split('?')[0] === 'portfolio');
   view.classList.toggle('cocoa-share', page.startsWith('share/'));
-  if (page === 'home') return renderTicker();
+  if (page === 'home') {
+    if (route === 'how-it-works') requestAnimationFrame(() => document.querySelector('#how-it-works').scrollIntoView());
+    return renderTicker();
+  }
   const intro = node('div', '', view, 'intro');
-  const title = discover ? 'What did you read today?' :
+  const title = discover ? 'Discover' :
     page.split('?')[0] === 'watchlist' ? 'Watchlist' : page.split('?')[0] === 'requests' ? 'Explore requests' : page.split('?')[0] === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
       page === 'profile' ? 'You' : page.startsWith('share/') ? 'Shared market' : 'Market';
   if (discover) {
     const live = node('p', 'Live market data from Jupiter', intro, 'discover-live');
     live.setAttribute('aria-label', 'Market data source: Jupiter');
-    const heading = node('h1', 'What did you ', intro);
-    node('em', 'read today?', heading);
+    node('h1', 'Discover', intro);
   } else node('h1', title, intro);
   const panel = node('section', '', view, 'work-panel');
   try {
@@ -421,20 +408,8 @@ async function render() {
       takeInput.maxLength = 8000;
       takeInput.rows = 2;
       takeInput.setAttribute('aria-label', 'Link, excerpt, or idea');
-      for (const [index, [label, placeholder]] of [
-        ['Link', 'Paste a public post or article link…'], ['Excerpt', 'Paste an excerpt from what you read…'], ['My words', 'Write an idea in your own words…'],
-      ].entries()) {
-        const mode = node('button', label, modes);
-        mode.type = 'button';
-        mode.setAttribute('aria-pressed', String(index === 0));
-        if (index === 0) takeInput.placeholder = placeholder;
-        mode.onclick = () => {
-          for (const option of modes.children) option.setAttribute('aria-pressed', String(option === mode));
-          takeInput.placeholder = placeholder;
-          takeInput.focus();
-        };
-      }
-      const submit = node('button', 'Find the market', entry, 'btn dark');
+      setInputModes(modes, takeInput, pendingDiscovery?.mode);
+      const submit = node('button', 'Explore', entry, 'btn dark');
       const result = node('div', '', workbench, 'discover-result');
       result.setAttribute('aria-live', 'polite');
       function renderMatch(data, result) {
@@ -480,17 +455,24 @@ async function render() {
         }
         for (const candidate of [...(data.direct ?? []), ...(data.related ?? [])]) {
           const card = node('article', '', result, 'cocoa-match-card');
-          node('span', candidate.direct ? 'Direct match' : 'Related market', card, 'cocoa-badge');
+          node('span', candidate.direct ? 'Direct match' : 'Related market', card, candidate.direct ? 'cocoa-badge direct' : 'cocoa-badge related');
           marketLink(candidate.market, card);
           if (!candidate.differences.length) continue;
           const details = node('details', '', card);
           details.open = true;
           node('summary', 'Compare market rules', details);
-          const terms = node('dl', '', details);
+          const terms = node('table', '', details, 'term-table');
+          terms.setAttribute('aria-label', 'Differences between your take and the market rules');
+          const header = terms.createTHead().insertRow();
+          for (const label of ['Term', 'Your take', 'Market rules']) {
+            node('th', label, header).scope = 'col';
+          }
+          const rows = terms.createTBody();
           for (const { field, expected, actual, reason } of candidate.differences) {
-            node('dt', field.replace(/([A-Z])/g, ' $1'), terms);
-            node('dd', reason === 'unverified' ? 'This term could not be verified.'
-              : `Your take: ${expected ?? 'not applicable'} · Market: ${actual ?? 'not applicable'}`, terms);
+            const row = rows.insertRow();
+            node('th', field.replace(/([A-Z])/g, ' $1'), row).scope = 'row';
+            node('td', expected ?? '—', row);
+            node('td', reason === 'unverified' ? 'Could not verify' : actual ?? '—', row);
           }
         }
         if (data.unverifiedCandidates?.length) {
@@ -578,12 +560,52 @@ async function render() {
         catch (error) { result.textContent = error.message; }
         finally { submit.disabled = false; }
       };
-      const sidebar = node('aside', '', view, 'discover-sidebar');
-      panel.className = 'discover-browse';
-      browseMarkets(panel, sidebar);
-      if (new URLSearchParams(page.split('?')[1]).has('browse')) panel.scrollIntoView({ block: 'start' });
+      const params = new URLSearchParams(page.split('?')[1]);
+      const tabs = node('div', '', intro, 'screen-tabs');
+      tabs.setAttribute('aria-label', 'Discover views');
+      const browse = node('section', '', view, 'discover-browse');
+      const correction = node('section', '', view, 'work-panel');
+      form('Question to compare', 'Check the take', correction, async (input, checked) => {
+        renderMatch(await api('/takes/analyze', 'POST', { input }), checked);
+      });
+      const views = [['Explore content', panel], ['Check the take', correction], ['Browse live markets', browse]];
+      let browseLoaded = false;
+      function openView(selected) {
+        views.forEach(([, section], index) => { section.hidden = index !== selected; });
+        [...tabs.children].forEach((button, index) => button.setAttribute('aria-pressed', String(index === selected)));
+        if (selected === 2 && !browseLoaded) {
+          browseLoaded = true;
+          browseMarkets(browse, params.get('q') ?? '');
+        }
+      }
+      panel.append(result);
+      panel.className = 'explore-results';
+      views.forEach(([label], index) => {
+        const button = node('button', label, tabs);
+        button.type = 'button';
+        button.onclick = () => openView(index);
+      });
+      openView(params.has('browse') ? 2 : 0);
+      if (pendingDiscovery) {
+        takeInput.value = pendingDiscovery.input;
+        pendingDiscovery = undefined;
+        entry.requestSubmit();
+      }
     } else if (page.split('?')[0] === 'requests') {
-      const query = new URLSearchParams(page.split('?')[1]).get('q') ?? '';
+      const params = new URLSearchParams(page.split('?')[1]);
+      const tabs = node('nav', '', intro, 'screen-tabs');
+      tabs.setAttribute('aria-label', 'Request views');
+      for (const [label, href] of [['New request', '#requests?tab=new'], ['My requests', '#watchlist?tab=requests'], ['Public requests', '#requests']]) {
+        const link = node('a', label, tabs);
+        link.href = href;
+        if ((params.get('tab') === 'new' ? '#requests?tab=new' : '#requests') === href) link.setAttribute('aria-current', 'page');
+      }
+      if (params.get('tab') === 'new') {
+        requestMarket(panel);
+        panel.querySelector('details').open = true;
+        return;
+      }
+      const query = params.get('q') ?? '';
       const filter = form('Search public requests', 'Search', intro, async (q) => {
         location.hash = '#requests?' + new URLSearchParams({ q });
       });
@@ -829,6 +851,8 @@ async function render() {
       address.setAttribute('aria-label', 'Connected public wallet address');
       connectWallet(panel, address);
       const portfolio = node('a', 'Open Portfolio', node('p', '', panel), 'btn dark');
+      const requests = node('a', 'Market requests', node('p', '', panel), 'btn ghost');
+      requests.href = '#requests';
       portfolio.href = '#portfolio';
     } else if (page.startsWith('share/')) {
       const data = await api('/shares/' + encodeURIComponent(decodeURIComponent(page.slice(6))));
@@ -868,7 +892,7 @@ async function render() {
         if (Number.isFinite(close.getTime())) node('span', 'Trading cutoff · ' + close.toISOString().replace('T', ' ').slice(0, 16) + ' UTC', meta);
       }
       showMarketPrices(market, panel);
-      node('h2', 'Resolution rules', panel);
+      node('h2', 'What makes Yes win', panel);
       node('p', market.rulesPrimary ?? market.metadata?.rules ?? market.rules ?? 'Resolution rules unavailable.', panel);
       if (market.rulesSecondary) node('p', market.rulesSecondary, panel);
       const button = node('button', 'Save market', panel, 'btn dark');
@@ -908,7 +932,29 @@ async function render() {
       shareInput.maxLength = 500;
       const review = node('section', '', view, 'work-panel trade-ticket');
       view.classList.add('market-layout');
-      node('h2', 'Trade ticket', review);
+      const heading = node('h2', 'Trade ticket', review);
+      heading.id = 'trade-heading';
+      const dialog = node('dialog', '', view, 'trade-sheet');
+      dialog.setAttribute('aria-labelledby', heading.id);
+      const closeTrade = node('button', 'Close', dialog, 'btn ghost close-trade');
+      closeTrade.type = 'button';
+      closeTrade.onclick = () => dialog.close();
+      const tradeBar = node('div', '', view, 'mobile-trade-bar');
+      const smallScreen = matchMedia('(max-width:850px)');
+      function layOutTicket() {
+        if (smallScreen.matches) dialog.append(review);
+        else {
+          dialog.close();
+          dialog.before(review);
+        }
+      }
+      layOutTicket();
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+      window.onresize = () => {
+        if (dialog.isConnected && (review.parentElement === dialog) !== smallScreen.matches) layOutTicket();
+      };
       node('p', 'Choose a side, then review your order.', review);
       const preview = node('p', '', review);
       preview.setAttribute('aria-live', 'polite');
@@ -1011,6 +1057,14 @@ async function render() {
       });
       for (const side of ['Yes', 'No']) {
         const choice = node('button', side.toUpperCase(), sides, 'btn ghost');
+        if (market.status === 'open') {
+          const openTrade = node('button', 'Buy ' + side, tradeBar, 'btn ghost');
+          openTrade.type = 'button';
+          openTrade.onclick = () => {
+            dialog.showModal();
+            choice.click();
+          };
+        }
         choice.setAttribute('aria-pressed', 'false');
         choice.onclick = async () => {
           selectedSide = side.toLowerCase();
@@ -1039,57 +1093,78 @@ async function render() {
   }
 }
 
-const curtain = document.querySelector('#curtain');
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const heroExamples = [
-  ['Example X post', 'X POST', 'BTC tags $150k at some point in 2027. Not a close. A touch.',
-    'Direct match', 'DEC 31 2027', 'Will BTC trade at or above $150,000 at any time in 2027?', '41¢', '59¢', 'Same event and observation window.'],
-  ['The Rate Sheet', 'NEWSLETTER', 'Markets are underpricing a March cut. The data has already turned.',
-    'Direct match', 'MAR 17 2027', 'Will the Fed cut rates at the March 2027 FOMC meeting?', '33¢', '67¢', 'Resolves on the FOMC statement published that day.'],
-  ['Your take', 'YOUR WORDS', 'SOL flips $400 before summer.',
-    'Related · check the window', 'JUN 30 2027', 'Will SOL close above $400 on June 30, 2027?', '22¢', '78¢', 'Difference: your take is a touch, this market is a close.'],
-];
-const heroSlide = document.querySelector('#hero-slide');
-const hero = heroSlide.closest('.hero-pair');
-const heroDots = [...hero.querySelectorAll('button')];
-let heroIndex = 0;
-function showHero(index) {
-  heroIndex = index;
-  const fields = ['author', 'source', 'take', 'match', 'cutoff', 'question', 'yes', 'no', 'note'];
-  fields.forEach((field, i) => {
-    document.querySelector('#hero-' + field).textContent = (field === 'cutoff' ? 'EXAMPLE MARKET · ' : '') + heroExamples[index][i];
+let pendingDiscovery;
+function setInputModes(container, input, initial = 0) {
+  const options = [
+    ['Link', 'Paste a public post or article link...'],
+    ['Excerpt', 'Paste an excerpt from what you read...'],
+    ['My words', 'Write an idea in your own words...'],
+  ];
+  container.dataset.mode = initial;
+  input.placeholder = options[initial][1];
+  options.forEach(([label, placeholder], index) => {
+    const button = node('button', label, container);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(index === initial));
+    button.onclick = () => {
+      container.dataset.mode = index;
+      for (const option of container.children) option.setAttribute('aria-pressed', String(option === button));
+      input.placeholder = placeholder;
+      input.focus();
+    };
   });
-  heroDots.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
-  heroSlide.classList.remove('hero-enter');
-  void heroSlide.offsetWidth;
-  heroSlide.classList.add('hero-enter');
 }
-heroDots.forEach((button, i) => button.addEventListener('click', () => showHero(i)));
-showHero(0);
-setInterval(() => {
-  if (!reducedMotion.matches && !document.hidden && !hero.closest('[hidden]')
-      && !hero.matches(':hover') && !hero.contains(document.activeElement)) {
-    showHero((heroIndex + 1) % heroExamples.length);
+
+const homeSearch = document.querySelector('#home-search');
+const homeModes = homeSearch.querySelector('.discover-modes');
+const homeInput = homeSearch.querySelector('textarea');
+setInputModes(homeModes, homeInput);
+homeSearch.onsubmit = (event) => {
+  event.preventDefault();
+  if (!homeInput.value.trim()) return;
+  pendingDiscovery = { input: homeInput.value.trim(), mode: Number(homeModes.dataset.mode) };
+  location.hash = '#discover';
+};
+
+const examples = [
+  ['EXAMPLE X POST', 'Bitcoin could ', 'touch $150k', ' at some point in ', '2027', '.', [
+    ['Direct match', 'Will Bitcoin trade at or above $150,000 at any point in 2027?', 41],
+    ['Related market', 'Will Bitcoin close above $150,000 on December 31, 2027?', 29],
+  ]],
+  ['EXAMPLE ARTICLE', 'Solana could ', 'trade above $400', ' before ', 'July 2027', '.', [
+    ['Related market', 'Will SOL close above $400 on June 30, 2027?', 22],
+  ]],
+  ['EXAMPLE NEWSLETTER', 'The data points to a ', 'Fed rate cut', ' at the ', 'March 2027 meeting', '.', [
+    ['Direct match', 'Will the Fed cut rates at its March 2027 meeting?', 33],
+  ]],
+];
+const exampleTabs = [...document.querySelectorAll('.hero-dots button')];
+function showExample(index) {
+  const [source, start, first, middle, second, end, markets] = examples[index];
+  document.querySelector('#hero-source').textContent = source;
+  const take = document.querySelector('#hero-take');
+  take.replaceChildren(start);
+  node('mark', first, take);
+  take.append(middle);
+  node('mark', second, take);
+  take.append(end);
+  const results = document.querySelector('#hero-results');
+  results.replaceChildren();
+  for (const [badge, question, yes] of markets) {
+    const row = node('article', '', results, 'sample-market');
+    const terms = node('div', '', row);
+    node('span', badge, terms, badge === 'Direct match' ? 'cocoa-badge direct' : 'cocoa-badge related');
+    node('p', question, terms);
+    const prices = node('div', '', row, 'sample-prices');
+    node('b', 'Yes ' + yes + '\u00a2', prices);
+    node('b', 'No ' + (100 - yes) + '\u00a2', prices);
   }
-}, 4800);
-function meltEntrance() {
-  if (reducedMotion.matches) return;
-  const route = location.hash.slice(1).split('?')[0] || 'home';
-  if (!['home', 'discover'].includes(route)) return;
-  try {
-    if (sessionStorage.getItem('butter-melt-' + route)) return;
-    sessionStorage.setItem('butter-melt-' + route, '1');
-  } catch { return; }
-  curtain.className = 'melt';
+  exampleTabs.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
 }
-curtain.addEventListener('animationend', (event) => {
-  if (event.target === curtain) curtain.className = '';
-});
+exampleTabs.forEach((button, index) => { button.onclick = () => showExample(index); });
+showExample(0);
 addEventListener('hashchange', () => {
-  curtain.className = '';
-  window.scrollTo(0, 0);
+  if (location.hash !== '#how-it-works') window.scrollTo(0, 0);
   render();
-  meltEntrance();
 });
 render();
-meltEntrance();

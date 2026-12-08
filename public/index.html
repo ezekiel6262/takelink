@@ -1,41 +1,48 @@
 <!doctype html>
-<html lang="en" data-theme="butter">
+<html lang="en" data-theme="white">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TakeLink</title>
-<link rel="icon" type="image/svg+xml" href="/takelink-butter-icon.svg">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,500;1,9..144,700&display=swap">
+<link rel="icon" type="image/svg+xml" href="/takelink-white-mark.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/takelink.css">
 <body>
 <div id="landing">
   <header class="lnav"><a class="brand" href="#home"><i class="linkmark" aria-hidden="true"></i><span class="wm">TakeLink</span></a>
-    <nav aria-label="Main"><a href="#discover">Discover</a><a href="#watchlist">Watchlist</a><a href="#portfolio">Portfolio</a><a href="#docs">Help</a></nav><a class="btn dark sm" href="#discover">Open app</a></header>
-  <section class="lsec hero"><div class="txt">
-    <span class="venue-label">● Live market data from Jupiter</span>
-    <h1>Find markets in <em>what you read.</em></h1>
-    <p class="lead">Start with an X post, an article link, a blog excerpt, or your own words. Explore live prediction markets about the topics you found, compare the rules, or turn an idea into a market request.</p>
-    <div class="ctas"><a class="btn dark lg" href="#discover">Paste a link or text</a><a class="btn ghost lg" href="#discover?browse=1">Browse markets</a></div>
-  </div><div class="hero-pair" aria-label="Illustrative matching examples">
-    <div class="hero-dots" aria-label="Choose an example"><button type="button" aria-pressed="true">Bitcoin</button><button type="button" aria-pressed="false">Fed rates</button><button type="button" aria-pressed="false">Solana</button></div>
-    <div id="hero-slide">
-      <article class="paper-note"><header><b id="hero-author">Example X post</b><small id="hero-source">X POST</small></header><p id="hero-take">BTC tags $150k at some point in 2027.</p></article>
-      <div class="match-wire"><svg viewBox="0 0 400 96" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M70 0 C70 60 330 36 330 96" /></svg><span id="hero-match">Direct match</span></div>
-      <article class="hero-market"><small id="hero-cutoff">EXAMPLE MARKET · DEC 31 2027</small><p id="hero-question">Will BTC trade at or above $150,000 at any time in 2027?</p><div class="outcomes"><span>YES <b id="hero-yes">41¢</b></span><span>NO <b id="hero-no">59¢</b></span></div><p class="hero-note" id="hero-note">Same event and observation window.</p></article>
+    <nav aria-label="Main"><a href="#discover">Discover</a><a href="#watchlist">Watchlist</a><a href="#portfolio">Portfolio</a><a href="#how-it-works">How it works</a></nav><a class="btn dark sm" href="#discover">Open app</a></header>
+  <section class="hero home-section">
+    <p class="venue-label">Live market data from Jupiter</p>
+    <h1>Find the markets behind <em>what you read.</em></h1>
+    <p class="lead">Start with an X post, an article link, a newsletter excerpt or your own words. See the live prediction markets about it, compare their rules, and trade the one that fits.</p>
+    <form id="home-search" class="take-workbench" role="search">
+      <div class="discover-modes" aria-label="Input type"></div>
+      <div class="discover-entry"><textarea aria-label="Link, excerpt, or idea" rows="1" maxlength="8000" required></textarea><button class="btn dark">Explore</button></div>
+    </form>
+    <div class="home-browse"><span>Or browse:</span> <a href="#discover?browse=1&q=Bitcoin">Bitcoin</a><a href="#discover?browse=1&q=Fed%20rates">Fed rates</a><a href="#discover?browse=1&q=Solana">Solana</a><a href="#discover?browse=1&q=NBA">NBA</a></div>
+  </section>
+  <section class="home-section">
+    <div id="hero-slide" class="source-example" aria-label="Illustrative matching examples">
+      <article class="paper-note">
+        <div class="hero-dots discover-modes" aria-label="Example source"><button type="button" aria-pressed="true">X post</button><button type="button" aria-pressed="false">Article</button><button type="button" aria-pressed="false">Newsletter</button></div>
+        <small id="hero-source" class="eyebrow"></small><p id="hero-take"></p>
+        <p class="sample-caption">TakeLink highlights terms it can compare against market rules.</p>
+      </article>
+      <div class="hero-market"><small class="eyebrow">MARKETS ABOUT THIS SOURCE &middot; EXAMPLES</small><div id="hero-results" aria-live="polite"></div></div>
     </div>
-  </div></section>
+  </section>
   <section class="market-band" aria-label="Live market prices">
     <span>LIVE · JUPITER</span><div id="live-ticker"><p>Loading markets…</p></div>
   </section>
   <section class="home-section home-example">
-    <div><small class="eyebrow">WHY THE RULES MATTER</small><h2>Same threshold. Different question. Different payout.</h2><p>A market can look relevant while settling on a different observation.</p></div>
-    <div class="home-grid comparison"><article><small>Your take</small><h3>BTC touches $150k</h3><p>Any qualifying observation during the window.</p></article><article><small>Related contract</small><h3>BTC closes above $150k</h3><p>Only the specified closing observation counts.</p></article></div>
+    <div><small class="eyebrow">WHY THE RULES MATTER</small><h2>Same threshold. <em>Different question.</em></h2><p>A market can look relevant while settling on a different observation.</p></div>
+    <div class="home-grid comparison"><article><small>Your take</small><h3>BTC <mark>touches</mark> $150k</h3><p>Any qualifying observation during the window.</p></article><article><small>Related contract</small><h3>BTC <mark>closes above</mark> $150k</h3><p>Only the specified closing observation counts.</p></article></div>
   </section>
   <section class="home-section" id="how-it-works">
     <small class="eyebrow">HOW IT WORKS</small><h2>Four steps, <em>no guessing.</em></h2>
     <div class="home-grid steps-grid">
       <article><small>01</small><h3>Start with what you read</h3><p>Paste a public link, an excerpt from a longer piece, or an idea in your own words.</p></article>
       <article><small>02</small><h3>Explore live markets</h3><p>Explore related topics or compare a specific outcome against a market’s cutoff and rules.</p></article>
-      <article><small>03</small><h3>Choose a side</h3><p>Inspect current YES and NO prices. Review your order and approve it in Phantom where supported.</p></article>
+      <article><small>03</small><h3>Choose a side</h3><p>Inspect current YES and NO prices. Review your order and approve it in Phantom or Solflare where supported.</p></article>
       <article><small>04</small><h3>Follow the outcome</h3><p>Save markets, look up positions, and see how each question settles.</p></article>
     </div>
   </section>
@@ -48,7 +55,7 @@
     </div>
   </section>
   <section class="home-section request-story">
-    <div><small class="eyebrow">WHEN A MARKET IS MISSING</small><h2>Turn an idea into a market request.</h2><p>Choose an editable draft when available, or write your own question. Specify what makes YES win, by when, and which source can settle it.</p><a class="btn ghost" href="#discover">Explore a link or excerpt</a></div>
+    <div><small class="eyebrow">WHEN A MARKET IS MISSING</small><h2>Turn an idea into a market request.</h2><p>Choose an editable draft when available, or write your own question. Specify what makes YES win, by when, and which source can settle it.</p><a class="btn ghost" href="#requests?tab=new">Draft a request</a></div>
     <ol><li>Search available markets</li><li>Review the proposed terms</li><li>Submit your market request</li><li>An operator decides what to list</li></ol>
   </section>
   <section class="home-section"><div class="home-grid trust-grid">
@@ -63,14 +70,12 @@
 <div id="appshell" hidden>
   <aside class="app-sidebar">
     <a class="brand" href="#discover"><i class="linkmark" aria-hidden="true"></i><span class="wm">TakeLink</span></a>
-    <nav class="app-links" aria-label="App"><a href="#discover">Discover</a><a href="#watchlist">Watchlist</a><a href="#portfolio">Portfolio</a></nav>
-    <a class="app-help" href="#profile">You</a>
-    <a class="app-help" href="#docs">Help</a>
+    <nav class="app-links" aria-label="App"><a href="#discover">Discover</a><a href="#watchlist">Watchlist</a><a href="#portfolio">Portfolio</a><a href="#requests">Requests</a><a href="#profile">You</a><a href="#docs">Help</a></nav>
+    <a class="app-help" href="#profile">Wallet settings</a>
   </aside>
   <div class="app"><header class="app-top"><a class="brand" href="#discover"><i class="linkmark" aria-hidden="true"></i>TakeLink</a><a href="#docs">Help</a></header><main id="view"></main></div>
 </div>
 <nav class="nav" id="mobile-nav" aria-label="App" hidden><div class="nav-in"><a href="#discover">Discover</a><a href="#watchlist">Watchlist</a><a href="#portfolio">Portfolio</a><a href="#profile">You</a></div></nav>
-<div id="curtain" aria-hidden="true"><div class="cw"><i class="linkmark"></i>TakeLink</div><div class="transition-line"></div></div>
 <script type="module" src="/frontend.mjs"></script>
 </body>
 </html>
