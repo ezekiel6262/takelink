@@ -350,7 +350,7 @@ function form(label, buttonText, parent, action) {
 
 async function render() {
   const current = ++revision;
-  const route = location.hash.slice(1);
+  const route = location.hash.slice(1).replace(/^profile(?=\?|$)/, 'portfolio');
   const page = !route || route === 'how-it-works' ? 'home' : route;
   const discover = page.split('?')[0] === 'discover';
   document.body.dataset.screen = page.split('/')[0];
@@ -377,7 +377,7 @@ async function render() {
   const intro = node('div', '', view, 'intro');
   const title = discover ? 'Discover' :
     page.split('?')[0] === 'watchlist' ? 'Watchlist' : page.split('?')[0] === 'requests' ? 'Explore requests' : page.split('?')[0] === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
-      page === 'profile' ? 'You' : page.startsWith('share/') ? 'Shared market' : 'Market';
+      page.startsWith('share/') ? 'Shared market' : 'Market';
   if (discover) {
     const live = node('p', 'Live market data from Jupiter', intro, 'discover-live');
     live.setAttribute('aria-label', 'Market data source: Jupiter');
@@ -729,16 +729,45 @@ async function render() {
         }
       }
     } else if (page.split('?')[0] === 'portfolio') {
-      node('p', 'Look up positions by wallet or check the fill status of an order.', intro);
+      node('p', 'Your Solana wallet, positions, and order activity.', intro);
+      const profile = node('section', '', view, 'portfolio-profile');
+      const identity = node('div', '', profile, 'portfolio-identity');
+      node('div', 'TL', identity, 'portfolio-avatar').setAttribute('aria-hidden', 'true');
+      const account = node('div', '', identity);
+      node('p', 'SOLANA ACCOUNT', account, 'eyebrow');
+      const accountName = node('h2', 'Connect your wallet', account);
+      const accountStatus = node('p', 'Open your wallet to load positions automatically.', account);
+      const profileActions = node('div', '', profile, 'portfolio-profile-actions');
+      const refreshWallet = node('button', 'Refresh positions', profileActions, 'btn ghost');
+      refreshWallet.hidden = true;
+      refreshWallet.type = 'button';
+      const walletPicker = node('details', '', profileActions);
+      const pickerLabel = node('summary', 'Connect wallet', walletPicker);
+      walletPicker.open = !connectedWallet();
+      const walletActions = node('div', '', walletPicker, 'portfolio-wallet-actions');
+      const stats = node('div', '', view, 'portfolio-stats');
+      const metrics = ['Positions', 'Ready to claim', 'Payouts claimed'].map((label) => {
+        const tile = node('div', '', stats);
+        node('span', label, tile);
+        return node('strong', '—', tile);
+      });
       const portfolioGrid = node('div', '', view, 'portfolio-grid');
       const holdings = node('section', '', portfolioGrid, 'portfolio-card');
-      node('h2', 'Wallet positions', holdings);
-      node('p', 'Connect a wallet or enter a public Solana address to see positions.', holdings);
+      node('h2', 'Positions', holdings);
+      const lookup = node('details', '', holdings, 'portfolio-lookup');
+      node('summary', 'Look up a public wallet', lookup);
+      const holdingsResult = node('div', '', holdings, 'portfolio-results');
+      holdingsResult.setAttribute('aria-live', 'polite');
+      node('p', 'Connect a wallet or look up an address to see positions.', holdingsResult, 'portfolio-empty');
       portfolioGrid.append(panel);
-      panel.className = 'portfolio-card';
-      node('h2', 'Recent orders', panel);
-      node('p', 'Paste a Jupiter order ID to check whether your trade filled.', panel);
-      const orderInput = form('Jupiter order ID', 'Check status', panel, async (address, result) => {
+      panel.className = 'portfolio-card portfolio-activity';
+      node('h2', 'Order activity', panel);
+      node('p', 'Track whether a submitted Jupiter order has filled.', panel);
+      const orderLookup = node('details', '', panel, 'portfolio-lookup');
+      node('summary', 'Track an order by ID', orderLookup);
+      const requests = node('a', 'Market requests', node('p', '', panel), 'portfolio-link');
+      requests.href = '#requests';
+      const orderInput = form('Jupiter order ID', 'Check status', orderLookup, async (address, result) => {
         await ensureSession();
         const order = await api('/orders/status/' + encodeURIComponent(address.trim()));
         result.textContent = {
@@ -758,6 +787,7 @@ async function render() {
       const trackingParams = new URLSearchParams(page.split('?')[1]);
       const pending = trackingParams.get('order');
       if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pending ?? '')) {
+        orderLookup.open = true;
         orderInput.value = pending;
         const signature = trackingParams.get('signature');
         if (/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(signature ?? '')) {
@@ -766,20 +796,38 @@ async function render() {
           orderInput.form.requestSubmit();
         } else node('p', 'This ID came from an unsigned order. Check its status after submitting it.', panel);
       }
-      const portfolioWallet = form('Public Solana wallet address', 'Load positions', holdings, async (owner, result) => {
-        const response = await api('/portfolio?' + new URLSearchParams({ owner: owner.trim() }));
+      const portfolioWallet = form('Public Solana wallet address', 'Load positions', lookup, async (owner, status) => {
+        const address = owner.trim();
+        const connected = Boolean(walletFor(address));
+        accountName.textContent = address.slice(0, 6) + '...' + address.slice(-4);
+        accountStatus.textContent = connected ? 'Connected wallet' : 'Public wallet lookup';
+        pickerLabel.textContent = connected ? 'Switch wallet' : 'Connect wallet';
+        if (connected) walletPicker.open = false;
+        refreshWallet.hidden = false;
+        holdingsResult.textContent = 'Loading positions...';
+        for (const metric of metrics) metric.textContent = '—';
+        let positions;
+        try {
+          const response = await api('/portfolio?' + new URLSearchParams({ owner: address }));
+          positions = response.data ?? response.positions ?? response;
+          if (!Array.isArray(positions)) throw new Error('Position data is unavailable.');
+        } catch (error) {
+          holdingsResult.textContent = error.message;
+          status.replaceChildren();
+          return;
+        }
+        status.replaceChildren();
+        const result = holdingsResult;
         result.replaceChildren();
-        const positions = response.data ?? response.positions ?? response;
-        if (!Array.isArray(positions)) throw new Error('Position data is unavailable.');
-        if (!positions.length) node('p', 'No positions found.', result);
-        else {
-          const stats = node('div', '', result, 'cocoa-market-prices');
-          for (const [label, count] of [['Positions', positions.length],
-            ['Ready to claim', positions.filter((position) => position.claimable && !position.claimed).length]]) {
-            const tile = node('div', '', stats);
-            node('small', label, tile);
-            node('strong', String(count), tile);
-          }
+        metrics[0].textContent = positions.length;
+        metrics[1].textContent = positions.filter((position) => position.claimable && !position.claimed).length;
+        metrics[2].textContent = positions.filter((position) => position.claimed).length;
+        if (!positions.length) {
+          const empty = node('div', '', result, 'portfolio-empty');
+          node('h3', 'No positions found', empty);
+          node('p', 'Positions appear here after an order fills.', empty);
+          const browse = node('a', 'Browse live markets', empty, 'btn ghost');
+          browse.href = '#discover?browse=1';
         }
         const capabilities = positions.length ? await api('/health').catch(() => ({})) : {};
         for (const position of positions) {
@@ -831,29 +879,15 @@ async function render() {
           };
         }
       });
-      const walletActions = node('div', '', holdings, 'portfolio-wallet-actions');
       const loadPositions = () => portfolioWallet.form.requestSubmit();
       connectWallet(walletActions, portfolioWallet, loadPositions);
-      portfolioWallet.form.querySelector('button[type="submit"], button')?.before(walletActions);
+      refreshWallet.onclick = loadPositions;
+      portfolioWallet.pattern = '[1-9A-HJ-NP-Za-km-z]{32,44}';
       const connected = connectedWallet();
       if (connected?.isConnected && connected.publicKey) {
         portfolioWallet.value = connected.publicKey.toBase58();
         loadPositions();
       }
-    } else if (page === 'profile') {
-      panel.classList.add('cocoa-profile');
-      node('h2', 'Wallets', panel);
-      const wallet = connectedWallet();
-      node('p', wallet ? 'Connected public address' : 'Connect a wallet to see your positions.', panel);
-      const address = node('input', '', panel);
-      address.readOnly = true;
-      address.value = wallet?.publicKey.toBase58() ?? '';
-      address.setAttribute('aria-label', 'Connected public wallet address');
-      connectWallet(panel, address);
-      const portfolio = node('a', 'Open Portfolio', node('p', '', panel), 'btn dark');
-      const requests = node('a', 'Market requests', node('p', '', panel), 'btn ghost');
-      requests.href = '#requests';
-      portfolio.href = '#portfolio';
     } else if (page.startsWith('share/')) {
       const data = await api('/shares/' + encodeURIComponent(decodeURIComponent(page.slice(6))));
       if (current !== revision) return;

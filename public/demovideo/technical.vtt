@@ -1,0 +1,73 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.738
+This walkthrough uses the real TakeLink interface with sample market
+
+00:00:03.738 --> 00:00:07.476
+and wallet responses. Start with text in the homepage form.
+
+00:00:07.476 --> 00:00:11.214
+The frontend carries it into Discover in memory and sends
+
+00:00:11.214 --> 00:00:13.083
+it to the analysis endpoint.
+
+00:00:13.083 --> 00:00:17.331
+TakeLink retrieves market candidates and distinguishes a verified direct match
+
+00:00:17.331 --> 00:00:21.578
+from related results. Here the closing price conflicts with an
+
+00:00:21.578 --> 00:00:25.825
+intraday touch. The interface exposes that difference in the comparison
+
+00:00:25.825 --> 00:00:26.250
+table.
+
+00:00:26.250 --> 00:00:30.467
+The market detail opens with the venue rules, the cutoff,
+
+00:00:30.467 --> 00:00:34.684
+and both outcomes. TakeLink uses the Jupiter integration for listings
+
+00:00:34.684 --> 00:00:38.902
+and order preparation. The wallet address on this screen is
+
+00:00:38.902 --> 00:00:40.167
+a demonstration address.
+
+00:00:40.167 --> 00:00:44.083
+When you review an order, the backend requests a transaction
+
+00:00:44.083 --> 00:00:48.000
+and quote. The ticket shows separate fee estimates before any
+
+00:00:48.000 --> 00:00:51.917
+wallet approval. This is an illustrative unsigned quote. No trade
+
+00:00:51.917 --> 00:00:53.875
+is sent in this walkthrough.
+
+00:00:53.875 --> 00:00:58.054
+Portfolio unifies the wallet identity and position lookup. It displays
+
+00:00:58.054 --> 00:01:02.232
+counts returned for the selected public address. Order tracking reads
+
+00:01:02.232 --> 00:01:06.411
+the venue status separately, because submission alone does not tell
+
+00:01:06.411 --> 00:01:08.500
+you if a trade filled.
+
+00:01:08.500 --> 00:01:12.486
+When a market is missing, users can review a binary
+
+00:01:12.486 --> 00:01:16.473
+question, a cutoff, and a resolution source before publishing the
+
+00:01:16.473 --> 00:01:20.459
+request. That gives a venue a concrete contract to evaluate,
+
+00:01:20.459 --> 00:01:23.250
+while the original pasted excerpt stays private.
