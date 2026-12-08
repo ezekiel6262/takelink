@@ -7,6 +7,7 @@ import { matchMarkets } from './matching.mjs';
 import { createVenue } from './venue.mjs';
 import { parseTake } from './parse-take.mjs';
 import { contentDrafts, postTopics, readTakeLink } from './take-link.mjs';
+import { interpretPublicContent, searchWorld } from './discovery-integrations.mjs';
 import { prepareBuy } from './prepare-buy.mjs';
 import { preparePosition } from './prepare-position.mjs';
 import { reviewedMarkets } from './reviewed-markets.mjs';
@@ -263,17 +264,23 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
           if (parsed.claim) return send(200, { ...await analyze(parsed.claim), ...parsed, source });
           const words = source.text.match(/[\p{L}\p{N}]+/gu) ?? [];
           const phrase = words.filter((word) => word.length > 2 && !/^(the|and|that|this|will|with|from|have|what|about|think|could|would|should|for|are)$/i.test(word)).slice(0, 4).join(' ').slice(0, 120);
-          const topics = postTopics(source.text);
+          const topics = [...new Set([...await interpretPublicContent(source.text), ...postTopics(source.text)])].slice(0, 4);
           if (!topics.length && phrase) topics.push(phrase);
           if (topics.length) {
-            const searches = await Promise.allSettled(topics.map((topic) => analyze({}, topic)));
+            const [searches, world] = await Promise.all([
+              Promise.allSettled(topics.map((topic) => analyze({}, topic))),
+              Promise.all(topics.map((topic) => searchWorld(topic))),
+            ]);
             const topicResults = topics.map((topic, index) => {
               const result = searches[index];
               const terms = topic.toLowerCase() === 'nvidia' ? ['nvidia', 'nvda']
                 : topic.toLowerCase() === 'sandisk' ? ['sandisk', 'sndk'] : [topic.toLowerCase()];
               const markets = result.value?.unverifiedCandidates ?? [];
-              return { topic, unavailable: result.status === 'rejected', markets: markets.filter((market) =>
-                terms.some((term) => (market.title + ' ' + (market.eventTitle ?? '')).toLowerCase().includes(term))).slice(0, 6) };
+              const normalize = (value) => ' ' + String(value ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+              const hasTopic = (value) => terms.some((term) => normalize(value).includes(normalize(term)));
+              const ranked = markets.map((market) => ({ market, score: 2 * Number(hasTopic(market.eventTitle)) + Number(hasTopic(market.title)) }));
+              return { topic, world: world[index], unavailable: result.status === 'rejected',
+                markets: ranked.filter(({ score }) => score > 0).sort((a, b) => b.score - a.score).slice(0, 6).map(({ market }) => market) };
             });
             return send(200, { source, outcome: 'topic_search', topicResults, drafts: contentDrafts(source.text, topics) });
           }
@@ -285,8 +292,8 @@ export function createApp({ venue = createVenue(), database = ':memory:', verifi
         if (!parsed.claim) {
           if (input.searchTerms !== undefined) {
             const terms = string(input.searchTerms, 'approved market search terms', 120);
-            const candidates = await analyze({}, terms);
-            return send(200, { ...candidates, ...parsed, outcome: 'search_incomplete' });
+            const [candidates, world] = await Promise.all([analyze({}, terms), searchWorld(terms)]);
+            return send(200, { ...candidates, ...parsed, world, outcome: 'search_incomplete' });
           }
           const suggestedTopics = postTopics(value);
           return send(200, { outcome: 'needs_clarification', ...parsed, suggestedTopics,

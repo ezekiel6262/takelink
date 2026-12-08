@@ -365,6 +365,20 @@ async function render() {
           search_incomplete: data.related?.length ? 'Related markets found. No exact match verified.' : 'No exact match verified in this search',
           needs_clarification: data.message ?? (data.source?.kind === 'unavailable' ? 'Couldn’t read this link' : 'Review the take'),
         }[data.outcome] ?? data.outcome;
+        function worldResults(world) {
+          if (!world) return;
+          node('h4', 'World.xyz', result);
+          if (!world.markets.length) node('p', world.unavailable ? 'World search is temporarily unavailable.' : 'No active World listings found.', result);
+          for (const market of world.markets) {
+            const heading = [market.eventTitle, market.title].filter((part, index, list) => part && index === list.indexOf(part)).join(' · ');
+            node('p', heading + ' · ' + market.ticker, result);
+          }
+          if (world.markets.length) {
+            const link = node('a', 'Browse on World.xyz', result);
+            link.href = 'https://world.xyz/';
+          }
+        }
+        worldResults(data.world);
         for (const group of data.topicResults ?? []) {
           node('h3', group.topic, result);
           if (!group.markets.length) node('p', group.unavailable ? 'Search temporarily unavailable.' : 'No related listing found in this search.', result);
@@ -374,6 +388,7 @@ async function render() {
             }, result);
             node('small', 'The listing mentions ' + group.topic + '. Open it to check the deadline and what makes YES win.', result);
           }
+          worldResults(group.world);
         }
         for (const candidate of [...(data.direct ?? []), ...(data.related ?? [])]) {
           marketLink(candidate.market, result);

@@ -7,6 +7,8 @@ TakeLink helps people discover live prediction markets around what they read. St
 
 ## Judge walkthrough
 
+World discovery can be enabled with a server-only WORLD_API_KEY from World’s developer program. World results are discovery candidates. Optional AI-assisted topic extraction for public links requires AI_GATEWAY_API_KEY and TAKELINK_AI_MODEL (a Vercel AI Gateway model ID). Pasted private excerpts use local topic extraction.
+
 1. Try **Jon Ossoff wins and accepts the 2028 Democratic presidential nomination** in Discover. While the reviewed market remains open and its rules remain unchanged, it appears as a direct match.
 2. Try **Jon Ossoff wins the 2028 presidential election**. A nomination and a general election are different outcomes, which the comparison explains.
 3. Open the market, read its rules, save it, then revisit Watchlist. Optional sharing publishes only the summary you enter and a market link.
