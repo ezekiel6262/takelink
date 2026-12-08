@@ -36,8 +36,11 @@ async function save(id) {
 }
 
 function requestMarket(parent, claim, topics = [], drafts = []) {
-  const details = node('details', '', parent, 'work-panel');
+  const details = node('details', '', parent, 'work-panel cocoa-request');
   node('summary', 'Request a market', details);
+  const heading = node('h2', 'Ask for ', details);
+  node('em', 'this market.', heading);
+  node('p', 'Review the question and rules before sharing your proposal.', details);
   const suggestions = topics.length || drafts.length ? node('div', '', details, 'example-takes') : null;
   const request = node('form', '', details, 'field stacked-form');
   const inputs = {};
@@ -102,7 +105,7 @@ function requestMarket(parent, claim, topics = [], drafts = []) {
   publish.type = 'checkbox';
   visibility.append(' Publish the question and rules on Explore requests');
   node('button', 'Review request', request, 'btn dark');
-  const preview = node('section', '', details);
+  const preview = node('section', '', details, 'cocoa-request-preview');
   preview.hidden = true;
   const message = node('p', '', details);
   message.setAttribute('role', 'status');
@@ -164,6 +167,16 @@ function marketLink(item, parent) {
   link.href = '#market/' + encodeURIComponent(id);
   const yes = item.pricing?.buyYesPriceUsd;
   if (yes != null && Number.isFinite(Number(yes))) node('small', 'YES · $' + (Number(yes) / 1e6).toFixed(2), link);
+}
+
+function showMarketPrices(market, parent) {
+  const prices = node('div', '', parent, 'cocoa-market-prices');
+  for (const [label, price] of [['YES', market.pricing?.buyYesPriceUsd], ['NO', market.pricing?.buyNoPriceUsd]]) {
+    const side = node('div', '', prices);
+    node('small', label, side);
+    const cents = Number(price) / 10000;
+    node('strong', price != null && Number.isFinite(cents) ? cents.toFixed(1).replace(/\.0$/, '') + '¢' : '—', side);
+  }
 }
 
 function marketFeed() {
@@ -351,11 +364,15 @@ async function render() {
   view.replaceChildren();
   view.classList.remove('market-layout');
   view.classList.toggle('discover-layout', discover);
+  view.classList.toggle('cocoa-watchlist', page.split('?')[0] === 'watchlist');
+  view.classList.toggle('cocoa-requests', page.split('?')[0] === 'requests');
+  view.classList.toggle('cocoa-portfolio', page.split('?')[0] === 'portfolio');
+  view.classList.toggle('cocoa-share', page.startsWith('share/'));
   if (page === 'home') return renderTicker();
   const intro = node('div', '', view, 'intro');
   const title = discover ? 'What did you read today?' :
     page.split('?')[0] === 'watchlist' ? 'Watchlist' : page.split('?')[0] === 'requests' ? 'Explore requests' : page.split('?')[0] === 'portfolio' ? 'Portfolio' : page === 'docs' ? 'Documentation' :
-      page.startsWith('share/') ? 'Shared market' : 'Market';
+      page === 'profile' ? 'You' : page.startsWith('share/') ? 'Shared market' : 'Market';
   if (discover) {
     const live = node('p', 'Live market data from Jupiter', intro, 'discover-live');
     live.setAttribute('aria-label', 'Market data source: Jupiter');
@@ -404,13 +421,21 @@ async function render() {
       const result = node('div', '', workbench, 'discover-result');
       result.setAttribute('aria-live', 'polite');
       function renderMatch(data, result) {
-        result.textContent = {
+        result.replaceChildren();
+        const status = {
           direct: 'Direct match', related_only: 'Related markets',
           no_direct_match: 'No direct match in searched venues',
           topic_search: 'Explore markets about this source',
           search_incomplete: data.related?.length ? 'Related markets found. No exact match verified.' : 'No exact match verified in this search',
           needs_clarification: data.message ?? (data.source?.kind === 'unavailable' ? 'Couldn’t read this link' : 'Review the take'),
         }[data.outcome] ?? data.outcome;
+        node('h2', status, result, 'cocoa-match-status');
+        if (data.source?.text && ['article', 'post'].includes(data.source.kind)) {
+          const context = node('blockquote', '', result, 'cocoa-context');
+          node('small', data.source.kind === 'post' ? 'From the public post' : 'From the article', context);
+          const text = data.source.text.trim();
+          node('p', text.length > 240 ? text.slice(0, 240).trimEnd() + '…' : text, context);
+        }
         function worldResults(world) {
           if (!world) return;
           node('h4', 'World.xyz', result);
@@ -437,9 +462,11 @@ async function render() {
           worldResults(group.world);
         }
         for (const candidate of [...(data.direct ?? []), ...(data.related ?? [])]) {
-          marketLink(candidate.market, result);
+          const card = node('article', '', result, 'cocoa-match-card');
+          node('span', candidate.direct ? 'Direct match' : 'Related market', card, 'cocoa-badge');
+          marketLink(candidate.market, card);
           if (!candidate.differences.length) continue;
-          const details = node('details', '', result);
+          const details = node('details', '', card);
           details.open = true;
           node('summary', 'Compare market rules', details);
           const terms = node('dl', '', details);
@@ -570,6 +597,7 @@ async function render() {
         });
       }
     } else if (page.split('?')[0] === 'watchlist') {
+      node('p', 'Markets you follow and questions you asked for.', intro);
       const requests = new URLSearchParams(page.split('?')[1]).get('tab') === 'requests';
       const tabs = node('nav', '', intro, 'browse-topics watchlist-tabs');
       tabs.setAttribute('aria-label', 'Watchlist views');
@@ -581,7 +609,12 @@ async function render() {
       }
       const items = session ? await api(requests ? '/requests' : '/watchlist') : [];
       if (current !== revision) return;
-      if (!items.length) node('p', requests ? 'No market requests yet.' : 'No saved markets yet.', panel);
+      if (!items.length) {
+        const empty = node('section', '', panel, 'cocoa-empty');
+        node('h2', requests ? 'No requests yet' : 'Nothing saved yet', empty);
+        const discover = node('a', 'Explore markets', empty, 'btn dark');
+        discover.href = '#discover';
+      }
       if (requests) {
         const cards = node('div', '', panel, 'home-grid');
         for (const item of items) {
@@ -648,7 +681,14 @@ async function render() {
             finally { interest.disabled = false; }
           };
         }
-      } else items.forEach((item) => marketLink(item, panel));
+      } else if (items.length) {
+        const cards = node('div', '', panel, 'cocoa-saved-grid');
+        for (const item of items) {
+          const card = node('article', '', cards, 'cocoa-match-card');
+          node('span', 'Saved market', card, 'cocoa-badge');
+          marketLink(item, card);
+        }
+      }
     } else if (page.split('?')[0] === 'portfolio') {
       node('p', 'Look up positions by wallet or check the fill status of an order.', intro);
       const portfolioGrid = node('div', '', view, 'portfolio-grid');
@@ -657,7 +697,7 @@ async function render() {
       node('p', 'Connect a wallet or enter a public Solana address to see positions.', holdings);
       portfolioGrid.append(panel);
       panel.className = 'portfolio-card';
-      node('h2', 'Track a Jupiter order', panel);
+      node('h2', 'Recent orders', panel);
       node('p', 'Paste a Jupiter order ID to check whether your trade filled.', panel);
       const orderInput = form('Jupiter order ID', 'Check status', panel, async (address, result) => {
         await ensureSession();
@@ -693,6 +733,15 @@ async function render() {
         const positions = response.data ?? response.positions ?? response;
         if (!Array.isArray(positions)) throw new Error('Position data is unavailable.');
         if (!positions.length) node('p', 'No positions found.', result);
+        else {
+          const stats = node('div', '', result, 'cocoa-market-prices');
+          for (const [label, count] of [['Positions', positions.length],
+            ['Ready to claim', positions.filter((position) => position.claimable && !position.claimed).length]]) {
+            const tile = node('div', '', stats);
+            node('small', label, tile);
+            node('strong', String(count), tile);
+          }
+        }
         const capabilities = positions.length ? await api('/health').catch(() => ({})) : {};
         for (const position of positions) {
           const card = node('article', '', result, 'work-panel');
@@ -752,22 +801,56 @@ async function render() {
         portfolioWallet.value = connected.publicKey.toBase58();
         loadPositions();
       }
+    } else if (page === 'profile') {
+      panel.classList.add('cocoa-profile');
+      node('h2', 'Wallets', panel);
+      const wallet = connectedWallet();
+      node('p', wallet ? 'Connected public address' : 'Connect a wallet to see your positions.', panel);
+      const address = node('input', '', panel);
+      address.readOnly = true;
+      address.value = wallet?.publicKey.toBase58() ?? '';
+      address.setAttribute('aria-label', 'Connected public wallet address');
+      connectWallet(panel, address);
+      const portfolio = node('a', 'Open Portfolio', node('p', '', panel), 'btn dark');
+      portfolio.href = '#portfolio';
     } else if (page.startsWith('share/')) {
       const data = await api('/shares/' + encodeURIComponent(decodeURIComponent(page.slice(6))));
       if (current !== revision) return;
-      node('p', data.summary, panel);
-      if (data.marketId) marketLink({ marketId: data.marketId, title: 'Open live market and rules' }, panel);
+      const context = node('blockquote', '', panel, 'cocoa-context');
+      node('small', 'Shared context', context);
+      node('p', data.summary, context);
+      if (data.marketId) {
+        const card = node('article', '', panel, 'cocoa-match-card');
+        node('span', 'Jupiter market', card, 'cocoa-badge');
+        const link = node('a', 'Open live market and rules', card, 'btn dark');
+        link.href = '#market/' + encodeURIComponent(data.marketId);
+        try {
+          const response = await api('/markets/' + encodeURIComponent(data.marketId));
+          if (current !== revision) return;
+          const market = response.data ?? response;
+          const title = node('h2', market.title ?? data.marketId, card);
+          const prices = node('div', '', card);
+          showMarketPrices(market, prices);
+          link.before(title, prices);
+        } catch {}
+      }
     } else if (page.startsWith('market/')) {
       const id = decodeURIComponent(page.slice(7));
       const response = await api('/markets/' + encodeURIComponent(id));
       if (current !== revision) return;
       const market = response.data ?? response;
       intro.querySelector('h1').textContent = market.title ?? id;
-      node('p', market.status, panel);
+      const back = node('a', '← Discover', intro, 'cocoa-back');
+      back.href = '#discover';
+      intro.prepend(back);
+      const meta = node('div', '', intro, 'cocoa-market-meta');
+      node('span', 'Jupiter market', meta, 'cocoa-badge');
+      if (market.status) node('span', market.status, meta, 'cocoa-badge cocoa-badge-soft');
       if (market.closeTime) {
         const close = new Date(typeof market.closeTime === 'number' ? market.closeTime * 1000 : market.closeTime);
-        if (Number.isFinite(close.getTime())) node('p', 'Trading cutoff · ' + close.toISOString().replace('T', ' ').slice(0, 16) + ' UTC', panel);
+        if (Number.isFinite(close.getTime())) node('span', 'Trading cutoff · ' + close.toISOString().replace('T', ' ').slice(0, 16) + ' UTC', meta);
       }
+      showMarketPrices(market, panel);
       node('h2', 'Resolution rules', panel);
       node('p', market.rulesPrimary ?? market.metadata?.rules ?? market.rules ?? 'Resolution rules unavailable.', panel);
       if (market.rulesSecondary) node('p', market.rulesSecondary, panel);
@@ -808,8 +891,8 @@ async function render() {
       shareInput.maxLength = 500;
       const review = node('section', '', view, 'work-panel trade-ticket');
       view.classList.add('market-layout');
-      node('h2', 'Buy review', review);
-      node('p', 'Choose a side and check its latest indicative price.', review);
+      node('h2', 'Trade ticket', review);
+      node('p', 'Choose a side, then review your order.', review);
       const preview = node('p', '', review);
       preview.setAttribute('aria-live', 'polite');
       let selectedSide;
