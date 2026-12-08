@@ -292,21 +292,36 @@ async function renderTicker() {
 }
 
 let selectedWallet;
-const connectedWallet = () => [selectedWallet, window.phantom?.solana, window.solflare]
-  .find((wallet) => wallet?.isConnected && wallet.publicKey);
-const walletFor = (owner) => [selectedWallet, window.phantom?.solana, window.solflare]
+const wallets = [
+  ['Phantom', () => window.phantom?.solana ?? (window.solana?.isPhantom ? window.solana : undefined), 'https://phantom.com/ul/browse/'],
+  ['Solflare', () => window.solflare ?? (window.solana?.isSolflare ? window.solana : undefined), 'https://solflare.com/ul/v1/browse/'],
+];
+const providers = () => [selectedWallet, ...wallets.map(([, getWallet]) => getWallet())];
+const connectedWallet = () => providers().find((wallet) => wallet?.isConnected && wallet.publicKey);
+const walletFor = (owner) => providers()
   .find((wallet) => wallet?.isConnected && wallet.publicKey?.toBase58() === owner);
 
 function connectWallet(parent, input, onConnect = () => {}) {
-  for (const [name, getWallet] of [['Phantom', () => window.phantom?.solana], ['Solflare', () => window.solflare]]) {
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const current = connectedWallet();
+  if (current && !input.value) input.value = current.publicKey.toBase58();
+
+  for (const [name, getWallet, browse] of wallets) {
+    if (mobile && !getWallet()?.connect) {
+      const link = node('a', 'Open in ' + name, parent, 'btn ghost');
+      const page = new URL(location.pathname + location.hash, location.origin);
+      link.href = browse + encodeURIComponent(page.href) + '?ref=' + encodeURIComponent(location.origin);
+      continue;
+    }
     const button = node('button', 'Connect ' + name, parent, 'btn ghost');
     button.type = 'button';
     const status = node('p', '', parent);
     status.setAttribute('role', 'status');
     button.onclick = async () => {
       const wallet = getWallet();
-      if (!(wallet?.isPhantom || wallet?.isSolflare)) {
-        status.textContent = 'Open TakeLink in a browser with ' + name + ', or enter a public address.';
+      if (typeof wallet?.connect !== 'function') {
+        status.textContent = 'Enable the ' + name + ' extension, then reload TakeLink and try again.';
         return;
       }
       button.disabled = true;
@@ -320,8 +335,10 @@ function connectWallet(parent, input, onConnect = () => {}) {
         input.dispatchEvent(new Event('input', { bubbles: true }));
         status.textContent = 'Connected to ' + name + '.';
         onConnect();
-      } catch {
-        status.textContent = name + ' did not connect. You can retry or enter a public address.';
+      } catch (error) {
+        status.textContent = error?.code === 4001
+          ? 'Connection declined. Select Connect ' + name + ' to try again.'
+          : 'Could not connect to ' + name + '. Unlock your wallet and try again.';
       } finally { button.disabled = false; }
     };
   }
